@@ -435,6 +435,22 @@
       "is_docker": false,
       "service_port": "5003",
       "releases": {
+        "0.9.1": {
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v0.9.1/kspeeder-0.9.1-fnos-amd64.fpk",
+              "sha256": "e5853cd9d00a6f016d96676cc09aa893417cd48ad990ddd7c0900fedece71c54",
+              "size": 7229440
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v0.9.1/kspeeder-0.9.1-fnos-arm64.fpk",
+              "sha256": "3314a103cefcfc43bca464144912105596bb18fd1a7c3e2248ecd93d3b0277ad",
+              "size": 6850560
+            }
+          },
+          "changelog": "同步上游版本",
+          "updated_at": "2026-11-28T11:22:00Z"
+        },
         "0.8.9": {
           "packages": {
             "x86": {
@@ -450,22 +466,6 @@
           },
           "changelog": "0.8.9 引擎升级至上游 iStoreEnhance v0.8.5（split 分段响应只切一次、split 资源范围与 body 长度校验、缓存失效前先 join cache owner、旧缓存自动恢复）；管理面板移动端补丁重新适配 tailwind v4 新前端——页面左右边距收窄（卡片恢复全宽）、配置指南四步骤 Tab 纵向排列、镜像服务器列表分类 Tab 铺满整行、登录页二维码卡片上下竖排（品牌区与二维码不再截断）；安装/设置/卸载向导与端口、配置目录均不变。",
           "updated_at": "2026-10-31T01:30:00Z"
-        },
-        "0.8.7": {
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v0.8.7/kspeeder-0.8.7-fnos-amd64.fpk",
-              "sha256": "5bda38911c38433fbbd04ff240a914b39d175733794a245ac9b2b7130320c2fe",
-              "size": 6438123
-            },
-            "arm": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v0.8.7/kspeeder-0.8.7-fnos-arm64.fpk",
-              "sha256": "b8ee9e541af77852fa1250e36a5d1c66ab3abee5bd2de77b448e7190e6c78d3c",
-              "size": 6085537
-            }
-          },
-          "changelog": "0.8.7 新增卸载向导——卸载时可选「保留数据」（默认：加速节点配置、证书、日志保留在数据目录，重装原样继承）或「删除数据」（彻底清除本应用全部数据，不可恢复）；0.8.6 管理面板移动端（≤767px）三项体验优化——「Docker 加速配置指南」四个步骤 Tab 纵向逐行排列、「镜像服务器列表」分类 Tab 铺满整行均匀分布、登录页二维码卡片改为上下竖排（移动端不再被裁切溢出）；引擎、端口、桌面端布局与配置目录均不变。",
-          "updated_at": "2026-10-20T14:42:00Z"
         }
       }
     },

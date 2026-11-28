@@ -2,7 +2,7 @@
 
 KSpeeder 是一款 Docker 镜像加速管理工具，支持多源镜像缓存、加速规则管理、流量统计与自动清理，帮助提升容器镜像拉取速度。
 
-本目录提供适配飞牛 fnOS 应用中心的 KSpeeder FPK 打包版本，基于 [kspeeder/docker_kspeeder](https://github.com/kspeeder/docker_kspeeder) 与 iStoreEnhance v0.8.5 引擎构建。
+本目录提供适配飞牛 fnOS 应用中心的 KSpeeder FPK 打包版本，基于 [kspeeder/docker_kspeeder](https://github.com/kspeeder/docker_kspeeder) 与 iStoreEnhance v0.9.1 引擎构建。
 
 ## 功能特点
 
@@ -18,7 +18,7 @@ KSpeeder 是一款 Docker 镜像加速管理工具，支持多源镜像缓存、
 | :--- | :--- |
 | 应用名称 | KSpeeder |
 | fnOS 包名 | `kspeeder` |
-| 当前版本 | `0.8.9` |
+| 当前版本 | `0.9.1` |
 | 平台 | fnOS x86_64 / ARM64 |
 | 默认管理端口 | `5003` |
 | 默认镜像代理端口 | `5443` |
@@ -28,8 +28,8 @@ KSpeeder 是一款 Docker 镜像加速管理工具，支持多源镜像缓存、
 ## 安装方式
 
 1. 下载 Release 中的 FPK（按架构选择）：
-   - x86_64：`kspeeder-0.8.9-fnos-amd64.fpk`
-   - ARM64：`kspeeder-0.8.9-fnos-arm64.fpk`
+   - x86_64：`kspeeder-0.9.1-fnos-amd64.fpk`
+   - ARM64：`kspeeder-0.9.1-fnos-arm64.fpk`
 2. 在 fnOS 应用中心选择“手动安装”
 3. 按向导设置端口（默认管理端口 `5003`、代理端口 `5443`）
 4. 安装完成后点击“打开”进入 KSpeeder Web UI
@@ -47,6 +47,10 @@ KSpeeder 是一款 Docker 镜像加速管理工具，支持多源镜像缓存、
 ```
 
 如果在应用设置中修改了镜像代理端口，请同步修改 Docker daemon 的 registry mirror 地址。
+
+## v0.9.1 更新内容
+
+- 同步上游版本
 
 ## v0.8.9 更新内容
 
