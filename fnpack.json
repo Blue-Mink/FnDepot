@@ -439,13 +439,13 @@
           "packages": {
             "x86": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v0.9.1/kspeeder-0.9.1-fnos-amd64.fpk",
-              "sha256": "e5853cd9d00a6f016d96676cc09aa893417cd48ad990ddd7c0900fedece71c54",
-              "size": 7229440
+              "sha256": "f95cd6c71c98da353f9421330a1396cf4f718f4a68c42b85c0ef340ff1bf0a2d",
+              "size": 7180976
             },
             "arm": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v0.9.1/kspeeder-0.9.1-fnos-arm64.fpk",
-              "sha256": "3314a103cefcfc43bca464144912105596bb18fd1a7c3e2248ecd93d3b0277ad",
-              "size": 6850560
+              "sha256": "40e1e41ab95ea7319270387ae4da74e4f68e2106b030de19df0bce31f41525a8",
+              "size": 6800813
             }
           },
           "changelog": "同步上游版本",
