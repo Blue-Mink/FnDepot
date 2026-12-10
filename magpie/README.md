@@ -46,6 +46,8 @@ AI 模型统一网关，基于上游 [yetone/magpie](https://github.com/yetone/m
 - 上游的订阅账号桥接、本机 agent/插件等桌面端功能在 NAS 上不适用，忽略即可。
 - 卸载向导可选「保留数据」或「删除数据」，选删除会清空应用数据目录且不可恢复。
 
+> **版本更新策略**：上游 magpie 发版极频繁，本包不做逐版跟随打包；设备端 `autoupdate.sh`（systemd timer 每日 00:28）会从官方源自更新二进制并做失败自动回滚。重装本包可能把二进制回退到打包时版本，之后由自更新机制自行追新，无需重打包。
+
 ## 构建
 
 源码树见 [source/](source/)，其中不含上游二进制（约 50MB）。构建前把上游 `magpie-cli-linux-amd64` 放到 `app/bin/magpie`，再执行 `build_1130.py`（可用 `FNPACK_BIN` 指定 fnpack 路径）。二进制保持纯官方原版，控制台的移动端适配下沉到统一网关边车（`magpie-gateway-proxy.py` 响应层注入），换上游版本后直接换二进制即可，无需重打 FPK。

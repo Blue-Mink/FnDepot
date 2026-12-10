@@ -49,6 +49,8 @@ Anthropic 形态：`http://<NAS_IP>:36141/v1/messages`。
 - 卸载不删数据；彻底清除：`appcenter-cli uninstall magpie` 后删 `/vol1/@appdata/magpie`。
 - Web UI 的 Agents/Sessions/Library/Plugins 面板面向本机 agent 场景，NAS 上无实际用途，忽略即可（会探测到 Zed 等残留）。
 
+> **版本更新策略**：上游 magpie 发版极频繁，本包不做逐版跟随打包；设备端 `autoupdate.sh`（systemd timer 每日 00:28）会从官方源自更新二进制并做失败自动回滚。重装本包可能把二进制回退到打包时版本，之后由自更新机制自行追新，无需重打包。
+
 ## 构建
 
 ```
