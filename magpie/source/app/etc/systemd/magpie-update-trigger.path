@@ -1,0 +1,9 @@
+[Unit]
+Description=Magpie update-request trigger consumer
+
+[Path]
+PathExists=/vol1/@appdata/magpie/update-request
+Unit=magpie-update-trigger.service
+
+[Install]
+WantedBy=multi-user.target

@@ -13,12 +13,13 @@
         },
         "magpie.Gateway": {
             "title": "Magpie API",
-            "desc": "OpenAI 兼容网关（/v1/*）：网关说明页展示地址、默认密钥与调用示例，可直达 API 根。",
+            "desc": "OpenAI 兼容网关：网关地址、调用密钥、模型列表与调用记录。",
             "icon": "images/icon_{0}.png",
-            "type": "url",
+            "type": "iframe",
             "protocol": "http",
-            "port": "",
-            "url": "/cgi/ThirdParty/magpie/index.cgi/gw/",
+            "url": "/app/magpie/gateway/",
+            "gatewaySocket": "magpie-gateway.sock",
+            "gatewayPrefix": "/app/magpie",
             "allUsers": true
         }
     }

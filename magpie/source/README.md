@@ -1,47 +1,57 @@
-# magpie FPK 源码树（fnOS 打包部分）
+# Magpie 飞牛 FPK（原生二进制）
 
-本目录是 FnDepot 上的 fnOS 打包源码，**不含上游约 50MB 静态二进制**（二进制只随 release 的 FPK 分发）。
-上游项目：[yetone/magpie](https://github.com/yetone/magpie)，二进制发布在 [yetone/magpie-releases](https://github.com/yetone/magpie-releases)（资产名 `magpie-cli-linux-amd64` / `magpie-cli-linux-arm64`）。
+AI 模型统一网关，上游 [yetone/magpie](https://github.com/yetone/magpie)（本包 = 上游 **v0.1.1292** 的 `magpie-cli-linux-amd64` 静态二进制，SHA256 `339a5498…` 与 GitHub release asset digest 一致）。
 
-## 目录
+单进程同时提供：
+- **网关**（默认 `36141`，OpenAI/Anthropic 兼容端点，多供应商路由组/回退/按密钥限流/用量统计）
+- **Web 控制台**（默认 `36140`，`?k=<web-key>` 访问，400 天签入）
+
+## 产物
+
+| 文件 | SHA256 |
+| --- | --- |
+| `dist/magpie-1.0.0-fnos-amd64.fpk` | `806c4d91406adf2a7104b7220a88e1bf49cf7f483dccf360dcd14087a698a7f4` |
+
+## 装机后位置（真机实测）
+
+- 载荷：`/vol1/@appcenter/magpie/{bin,ui,config}`；入口 `/var/apps/magpie/target`
+- 数据（@appvar）：`/vol1/@appdata/magpie/`
+  - `web-key`（0600）— Web 控制台访问密钥
+  - `gateway-keys/NAS.txt`（0600）— 安装时离线预生成的默认网关密钥
+  - `data/config/magpie/` — 状态真源（provider/密钥/用量，XDG_CONFIG_HOME）
+  - `ports.conf` 在 `etc/`（`WEB_PORT=36140` / `GW_PORT=36141`，改后 `appcenter-cli restart magpie` 生效）
+- 日志：`magpie.log`（服务）、`main.log`（生命周期）
+
+## 客户端接入
 
 ```
-app/
-  ui/                      桌面入口配置与图标、入口 CGI（/gw/ 说明页列出全部网关密钥；控制台入口 302 到统一网关）
-  magpie-gateway-proxy.py  统一网关边车（unix socket → 36140 控制台 / 36141 网关）；控制台移动端 CSS 适配在响应层注入
-cmd/                       fnOS 生命周期脚本（install/upgrade/uninstall + config）
-config/                    privilege / resource
-wizard/                    安装向导（双端口）、配置向导、卸载向导（保留或删除数据）
-manifest                   fnOS 应用清单（checksum 由 fnpack 打包时写回）
-build_1119.py               打包脚本（staging + fnpack + 校验）
-build_1119_arm64.py         arm64 打包脚本（换二进制 + platform=arm）
+base_url : http://<NAS_IP>:36141/v1
+api_key  : <gateway-keys/NAS.txt 内容>
+model    : <provider>/<model>   如 testpool/gpt-4o-mini
 ```
 
-## 构建步骤
+Anthropic 形态：`http://<NAS_IP>:36141/v1/messages`。
 
-1. 取上游**最新**的纯官方二进制并放到 `app/bin/magpie`（可执行）：
+## 关键设计
 
-   ```bash
-   curl -L -o magpie-cli-linux-amd64 \
-     https://github.com/yetone/magpie-releases/releases/download/<最新 tag>/magpie-cli-linux-amd64
-   mkdir -p app/bin && cp magpie-cli-linux-amd64 app/bin/magpie && chmod 755 app/bin/magpie
-   ```
+- **入口 = CGI 302**（`/cgi/ThirdParty/magpie/index.cgi/`）：静态 `.url` 入口无法携带安装期生成的 web-key，故走 CGI 注入 `?k=`；服务未运行时 CGI 自动调 `main start` 拉起（iStoreOS 同款自愈入口）。
+- **fnpack 1.2.3 要求 7 个 cmd 脚本全齐**（install/uninstall/upgrade 的 init+callback + config init/callback），缺任一直接拒包。
+- **install_callback 时二进制尚未就位** → 网关密钥预生成失败属预期，`main start` 首次就绪后自愈补建（已实测走的就是这条路径）。
+- 状态在 `XDG_CONFIG_HOME`（`data/config`），不是 data/share——CLI 与 serve 必须用同一套 XDG。
+- `run-as=package`、`checkport=false`、`ctl_stop=true`、`service_port=36140`。
+- 订阅账号（Copilot / WorkBuddy / Qoder / Gemini CLI / Antigravity 等）默认开启：magpie 会读取本机 agent 的登录态作为「订阅提供商」提供，可在控制台 **设置 → 隐私** 或 `magpie accounts discovery off` 关闭。
+- 早前版本用 `MAGPIE_NO_ACCOUNTS=1` 强制关闭该功能（且会覆盖已保存的设置，表现为控制台永远提示「subscription accounts are off」），1.1.7 起已移除。
 
-   从 1.1.17 起，二进制保持**纯官方原版**（不做任何补丁）；控制台的移动端适配（safe-area 封顶、Tab 条留白、设置页行距等）全部下沉到统一网关边车（`magpie-gateway-proxy.py` 响应层注入）。上游发新版本后直接换二进制即可，无需重打 FPK。
+## 已知边界
 
-2. 打包（需要 `fnpack`，可用 `FNPACK_BIN` 指定路径）：
+- 网关在配置了 provider 后**无 key 请求也会被转发**（上游设计：key 用于限额/归属而非鉴权门）；与其他池端点一样按"仅内网可信"处理，要硬鉴权需网络层限制。
+- 主资产 `magpie-linux-amd64`（Wails GUI 版）依赖 libwebkit2gtk-4.1，**不能**上 NAS；本包用 `magpie-cli-linux-amd64`（静态、含完整 serve/web/CLI）。
+- 卸载不删数据；彻底清除：`appcenter-cli uninstall magpie` 后删 `/vol1/@appdata/magpie`。
+- Web UI 的 Agents/Sessions/Library/Plugins 面板面向本机 agent 场景，NAS 上无实际用途，忽略即可（会探测到 Zed 等残留）。
 
-   ```bash
-   FNPACK_BIN=/path/to/fnpack python3 build_1119.py
-   ```
+## 构建
 
-   产物输出到 `dist/magpie-1.1.19-fnos-amd64.fpk`，脚本会自检：
-   `manifest.checksum == md5(app.tgz)`、包内没有 `__pycache__`、入口图标槽位齐全。
-
-3. **ARM64**：与 x86 同源树，只换两处 —— 二进制换成 `magpie-cli-linux-arm64`，`manifest` 里 `platform = x86` 改为 `platform = arm`。用 `build_1119_arm64.py`（脚本内已含换二进制与 platform 改写），产物名为 `dist/magpie-1.1.19-fnos-arm64.fpk`。
-
-## 注意
-
-- `manifest` 里的 `checksum` 在源码树中留空，`fnpack` 打包时会写成 `app.tgz` 的真实 MD5。
-- 入口说明页（`app/ui/index.cgi` 的 `/gw/`）从 1.1.19 起改读真源 `caller-keys.json`，列出全部网关密钥（与 Web 控制台「Gateway」页同步），不再读首启静态抄本 `gateway-keys/NAS.txt`。
-- 统一网关边车对响应体做了 chunked 处理：需要改写的 HTML/JS/CSS 先解块再重编码，SSE 等流式响应原样边到边转发。
+```
+fnpack build -d .        # 缓存版 1.2.3（/vol1/@appconf/com.dustinky.qwenpaw/.cache/fn-fpk-builder-skill/fnpack/1.2.3/linux-amd64/fnpack）
+python3 skills/fn-fpk-builder-skill/scripts/fpk.py inspect magpie.fpk
+```

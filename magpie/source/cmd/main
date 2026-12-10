@@ -137,8 +137,29 @@ stop_watchdog() {
   rm -f "$WDOGPIDF"
 }
 
+# magpie-opt:update-v2 — 部署自更新脚本 + systemd timer（root 才可写 /etc 与 enable）。
+# 随包携带，重装后自恢复；幂等；任何失败都静默，绝不带崩 start。
+deploy_autoupdate() {
+  [ "$(id -u)" = "0" ] || return 0
+  local src="$PAYLOAD/autoupdate" dst="/vol1/@appdata/magpie/autoupdate.sh"
+  [ -f "$src/autoupdate.sh" ] || return 0
+  mkdir -p /vol1/@appdata/magpie 2>/dev/null || return 0
+  if [ ! -f "$dst" ] || ! cmp -s "$src/autoupdate.sh" "$dst"; then
+    cp -f "$src/autoupdate.sh" "$dst" 2>/dev/null && chmod 700 "$dst" 2>/dev/null
+    log "autoupdate.sh deployed from package"
+  fi
+  if [ -d /etc/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    cp -f "$src/magpie-autoupdate.service" /etc/systemd/system/magpie-autoupdate.service 2>/dev/null
+    cp -f "$src/magpie-autoupdate.timer" /etc/systemd/system/magpie-autoupdate.timer 2>/dev/null
+    systemctl daemon-reload >/dev/null 2>&1
+    # 注意：不自动 enable——默认关闭自动更新，由用户在页面开启（写 timer）
+    log "autoupdate systemd unit deployed"
+  fi
+}
+
 case "$1" in
 start)
+  deploy_autoupdate
   if proc_alive && gw_up; then
     # 自愈：sidecar 掉线则补拉
     if [ ! -S "$PAYLOAD/magpie-gateway.sock" ]; then

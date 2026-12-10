@@ -14,9 +14,8 @@ valid_port() {
 
 . "$ETC/ports.conf" 2>/dev/null
 WEB_PORT="${wizard_access_port:-${WEB_PORT:-36140}}"
-GW_PORT="${wizard_gateway_port:-${GW_PORT:-36141}}"
 valid_port "$WEB_PORT" || WEB_PORT=36140
-valid_port "$GW_PORT"  || GW_PORT=36141
+GW_PORT=$((WEB_PORT + 1))
 
 printf 'WEB_PORT=%s\nGW_PORT=%s\n' "$WEB_PORT" "$GW_PORT" > "$ETC/ports.conf"
 chmod 644 "$ETC/ports.conf"

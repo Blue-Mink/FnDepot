@@ -34,6 +34,9 @@ HOP = {
 DROP_RESP = {b"x-frame-options"}
 REWRITE_CT = (b"text/html", b"application/javascript", b"text/javascript", b"text/css")
 P = PREFIX.encode("latin1")
+# 第二个桌面入口 /app/magpie/gateway/：与主入口共用同一 socket 与 prefix，走子路径。
+API_PREFIX = PREFIX + "/gateway"
+API_CGI = os.environ.get("MAGPIE_API_CGI", os.path.join(os.path.dirname(SOCK), "ui", "index.cgi"))
 
 # CSS 移动端适配：原 patch_magpie_css2.py 是「等长二进制补丁」，现下沉到响应层
 # （sidecar 对 text/css 响应做同样的字符串替换）。上游 app.css 这两处写法会随
@@ -94,10 +97,12 @@ CSS_APPEND3 = (
 
 
 def strip_prefix(path: str) -> str:
-    if path == PREFIX:
-        return "/"
-    if path.startswith(PREFIX + "/"):
-        return path[len(PREFIX):] or "/"
+    # 两个前缀都剥：API 子路径 /app/magpie/gateway 必须先剥，再剥主入口 /app/magpie。
+    for pre in (API_PREFIX, PREFIX):
+        if path == pre:
+            return "/"
+        if path.startswith(pre + "/"):
+            return path[len(pre):] or "/"
     return path
 
 
@@ -246,12 +251,26 @@ async def handle(client_r, client_w):
             pathq = (u.path or "/") + (("?" + u.query) if u.query else "")
         else:
             pathq = target_s
+        qs = ""
         if "?" in pathq:
             path, qs = pathq.split("?", 1)
             new_pathq = strip_prefix(path) + "?" + qs
         else:
             new_pathq = strip_prefix(pathq)
         path_only = new_pathq.split("?", 1)[0]
+        raw_path = pathq.split("?", 1)[0]
+        is_api = raw_path == API_PREFIX or raw_path.startswith(API_PREFIX + "/")
+        if is_api and path_only == "/":
+            # 说明页三个动作按钮 POST 到 /app/magpie/gateway/?do=xxx；
+            # 带 do= 的 POST 必须透传给 index.cgi 执行动作，不能当静态页吞掉。
+            if method.upper() == b"POST" and "do=" in qs:
+                await serve_api_action(client_w, qs)
+            else:
+                await serve_api_page(client_w, "gw")
+            return
+        if is_api and path_only.rstrip("/") == "/api":
+            await serve_api_page(client_w, "api")
+            return
         port = GW_PORT if is_gw_path(path_only) else WEB_PORT
         cookie_l = b""
         out = [method + b" " + new_pathq.encode("latin1") + b" " + version]
@@ -281,6 +300,14 @@ async def handle(client_r, client_w):
                 out.append(line)
             elif k == b"host":
                 out.append(b"Host: " + UP.encode() + b":" + str(port).encode())
+            elif k == b"origin" or k.startswith(b"sec-fetch-"):
+                # magpie 新版(Go 重写)加了 webOwnPage 跨源保护：POST 写请求要求
+                # Sec-Fetch-Site=same-origin 或 Origin 与 Host 同源。经飞牛统一网关时
+                # Sec-Fetch-Site 被剥掉、Origin 仍是网关地址(5666)，而 Host 被改写成
+                # 127.0.0.1:<port> → 二者不同源 → 403 "magpie's API answers its own
+                # page only"。sidecar 只监听 unix socket、须先过飞牛登录态，丢弃这些
+                # 跨源头不降低安全性；上游会把这当"非浏览器客户端"放行。
+                continue
             elif k == b"accept-encoding":
                 continue
             elif k in HOP:
@@ -365,13 +392,14 @@ async def handle(client_r, client_w):
             body = rewrite_body(body, ctype)
             rewritten = True
         if rewritten:
-            # 静态资源（CSS/JS）带 ?v=hash 内容寻址版本号，保留上游 ETag 并允许条件请求
-            # 复用缓存（避免每次打开页面都重新下载 1MB+ 的 app.js）；HTML 含签入/动态
-            # 内容，保持 no-store。重写是确定性的，故条件请求 304 时缓存的「重写后」内容
-            # 依然正确。
+            # 静态资源（CSS/JS）带 ?v=hash 内容寻址版本号：URL 里 hash 不变则内容不变，
+            # 升级换 hash 即换 URL。故可用 immutable 永久缓存，浏览器首次下载后从本地
+            # 缓存直读（0 网络请求），避免 no-cache 每次打开都发条件请求、十几个资源
+            # 十几个往返造成的卡顿。重写是确定性的，缓存「重写后」内容依然正确。
+            # HTML 含签入/动态内容，保持 no-store。
             headers = [h for h in headers if not h.lower().startswith(b"cache-control:")]
             if b"text/css" in ctype.lower() or b"javascript" in ctype.lower():
-                headers.append(b"Cache-Control: no-cache")
+                headers.append(b"Cache-Control: public, max-age=31536000, immutable")
             else:
                 headers.append(b"Cache-Control: no-store")
         headers.append(b"Content-Length: " + str(len(body)).encode())
@@ -396,6 +424,96 @@ async def handle(client_r, client_w):
                 upstream_w.close()
             except Exception:
                 pass
+
+
+async def serve_api_action(writer, qs: str):
+    """说明页三个动作按钮（do=update/auto-on/auto-off）经统一网关透传给 index.cgi。
+    index.cgi 执行动作后回 303 See Other 跳回说明页，这里把它的状态行/头/体原样回传。"""
+    env = dict(os.environ)
+    env["REQUEST_METHOD"] = "POST"
+    env["QUERY_STRING"] = qs
+    env["PATH_INFO"] = "/gw/"
+    body = b""
+    status = b"HTTP/1.1 303 See Other"
+    headers = b""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            API_CGI, env=env,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=60)
+        head, sep, rest = out.partition(b"\r\n\r\n")
+        if not sep:
+            head, sep, rest = out.partition(b"\n\n")
+        if sep:
+            hl = head.replace(b"\r\n", b"\n").split(b"\n")
+            if hl and hl[0].startswith(b"Status:"):
+                status = b"HTTP/1.1 " + hl[0].split(b":", 1)[1].strip()
+            keep = []
+            for ln in hl[1:]:
+                low = ln.lower()
+                if low.startswith(b"location:"):
+                    # index.cgi 回的是 CGI 内部路径，浏览器经网关访问会 404；
+                    # 改写成统一网关前缀，并保留说明页锚点（若有）。
+                    loc = ln.split(b":", 1)[1].strip()
+                    loc = loc.replace(b"/cgi/ThirdParty/magpie/index.cgi/gw/",
+                                      (API_PREFIX + "/").encode())
+                    keep.append(b"Location: " + loc)
+                elif low.startswith(b"cache-control:"):
+                    keep.append(ln)
+            headers = b"\r\n".join(keep)
+            body = rest
+        else:
+            body = out
+    except Exception:
+        body = b""
+    if headers:
+        headers += b"\r\n"
+    resp = (status + b"\r\n" + headers +
+            b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+            b"Connection: close\r\n\r\n" + body)
+    try:
+        writer.write(resp)
+        await writer.drain()
+    finally:
+        writer.close()
+
+
+async def serve_api_page(writer, which: str):
+    """/app/magpie-api/ 说明页/接口清单：复用现成 index.cgi，页内旧链接改写为短前缀。
+    异步执行子进程，不阻塞事件循环。"""
+    import html as _html
+    env = dict(os.environ)
+    env["PATH_INFO"] = "/api/" if which == "api" else "/gw/"
+    body = b""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            API_CGI, env=env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+        body = out.partition(b"\n\n")[2] or out
+    except Exception:
+        body = b""
+    if not body or b"<!doctype html" not in body.lower():
+        body = ("<!doctype html><html lang=zh-CN><meta charset=utf-8>"
+                "<title>Magpie API 网关</title><body style='font:14px system-ui;padding:2rem'>"
+                "<h2>Magpie API 网关</h2><p>说明页暂不可用，请稍后重试。</p>"
+                "<p>网关端点：<code>" + API_PREFIX + "/v1/</code></p></body></html>").encode("utf-8")
+    body = body.replace(b"/app/magpie/v1", (API_PREFIX + "/v1").encode())
+    body = body.replace(b"/cgi/ThirdParty/magpie/index.cgi/api", (API_PREFIX + "/api").encode())
+    body = body.replace(b"/cgi/ThirdParty/magpie/index.cgi/gw/", (API_PREFIX + "/").encode())
+    head = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+            b"Cache-Control: no-store\r\nContent-Length: " + str(len(body)).encode()
+            + b"\r\nConnection: close\r\n\r\n")
+    try:
+        writer.write(head + body)
+        await writer.drain()
+    finally:
+        writer.close()
 
 
 async def main():

@@ -692,6 +692,22 @@
       "is_docker": false,
       "service_port": "36140",
       "releases": {
+        "1.1.29": {
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.29/magpie-1.1.29-fnos-amd64.fpk",
+              "sha256": "1d290a854d42f81f8c1ecb0932e37f0171f2274a84ec2792a9c251112d251cee",
+              "size": 43828112
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.29/magpie-1.1.29-fnos-arm64.fpk",
+              "sha256": "59c2aa9ce8a90eba80b1d323c3176be4c9c3d054d3b124a5a4f90573dd1b3c37",
+              "size": 41025957
+            }
+          },
+          "changelog": "1.1.29：API 说明页「版本」与「内核更新」合并为「版本与更新」单卡；1.1.28：修 API 说明页三个按钮无反应（网关边车透传 POST ?do= 给 index.cgi）；1.1.27/1.1.26：API 入口改独立网关子路径 /app/magpie/gateway/ 修复 Not Found；1.1.24：root 权限 + 网关密钥打码/复制 + 版本卡片 + 一键更新；同步上游 v0.1.5425",
+          "updated_at": "2026-12-10T00:00:00Z"
+        },
         "1.1.19": {
           "packages": {
             "x86": {

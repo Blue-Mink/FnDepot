@@ -1,0 +1,7 @@
+[Unit]
+Description=Run Magpie autoupdate.sh once on request
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /vol1/@appdata/magpie/magpie-update-trigger.sh
+TimeoutStartSec=600

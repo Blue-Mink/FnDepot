@@ -23,12 +23,10 @@ mkdir -p "$XBASE/config" "$XBASE/cache" "$XBASE/share" "$XBASE/state" "$VAR/home
 
 # ---- 端口：向导值优先；无向导（CLI 升级）时保留现有 ports.conf ----
 W_WEB="${wizard_access_port:-}"
-W_GW="${wizard_gateway_port:-}"
 . "$ETC/ports.conf" 2>/dev/null
 WEB_PORT="${WEB_PORT:-36140}"
-GW_PORT="${GW_PORT:-36141}"
 if valid_port "$W_WEB"; then WEB_PORT="$W_WEB"; fi
-if valid_port "$W_GW";  then GW_PORT="$W_GW";  fi
+GW_PORT=$((WEB_PORT + 1))
 printf 'WEB_PORT=%s\nGW_PORT=%s\n' "$WEB_PORT" "$GW_PORT" > "$ETC/ports.conf"
 chmod 644 "$ETC/ports.conf"
 

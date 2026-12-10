@@ -1,0 +1,7 @@
+[Unit]
+Description=Magpie auto-update (check version, download via gh-proxy, verify SHA256, replace, restart)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /vol1/@appdata/magpie/autoupdate.sh
+TimeoutStartSec=300

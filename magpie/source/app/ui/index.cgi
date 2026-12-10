@@ -19,6 +19,43 @@ lan_host() {
 
 port_up() { timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null; }
 
+# magpie-opt:update-v2 — run-as=root CGI 直接后台调现成 autoupdate.sh（SHA256 校验+回滚），
+# 不再写没人消费的 update-request；状态落 update-status 供页面轮询。
+UPDATE_DIR="${VAR}"
+AUTO_SCRIPT="/vol1/@appdata/magpie/autoupdate.sh"
+AUTO_UNIT="magpie-autoupdate.timer"
+STATUS_FILE="$UPDATE_DIR/update-status"
+
+# 读最新更新状态 + 自动更新开关（timer enabled 与否）
+update_status_line() {
+    local s="尚未更新过"
+    [ -f "$STATUS_FILE" ] && s="$(head -c 200 "$STATUS_FILE" 2>/dev/null | tr '\n' ' ')"
+    local auto="关闭"
+    systemctl is-enabled "$AUTO_UNIT" >/dev/null 2>&1 && auto="开启"
+    echo "自动更新：${auto} · ${s}"
+}
+
+# 后台异步：root CGI 直接 setsid 调 autoupdate.sh，避开 CGI 超时；脚本内 flock 防重入；
+# wrapper 把开始/结束时间落状态文件。用 echo 写状态，避免转义歧义。
+run_update_bg() {
+    mkdir -p "$UPDATE_DIR" 2>/dev/null || return 1
+    echo "开始更新 $(date '+%F %T')" > "$STATUS_FILE" 2>/dev/null
+    if [ -x "$AUTO_SCRIPT" ]; then
+        setsid /bin/bash -c 'A="$1"; S="$2"; /bin/bash "$A" >>/vol1/@appdata/magpie/autoupdate.log 2>&1; rc=$?; echo "上次更新 $(date "+%F %T") 完成(rc=$rc)" >> "$S"' _ "$AUTO_SCRIPT" "$STATUS_FILE" </dev/null >/dev/null 2>&1 &
+    else
+        echo "更新脚本缺失：$AUTO_SCRIPT" >> "$STATUS_FILE" 2>/dev/null
+    fi
+}
+
+trigger_toggle_auto() {
+    local enable="$1"
+    if [ "$enable" = "1" ]; then
+        systemctl enable --now "$AUTO_UNIT" >/dev/null 2>&1
+    else
+        systemctl disable --now "$AUTO_UNIT" >/dev/null 2>&1
+    fi
+}
+
 ensure_running() {
     local p="$1"
     port_up "$p" && return 0
@@ -63,6 +100,18 @@ fi
 
 # ---------- 网关说明页 ----------
 if case "/${PATH_INFO:-}" in *gw*) true;; *) false;; esac; then
+    if [ "${REQUEST_METHOD:-GET}" = "POST" ]; then
+        case "${QUERY_STRING:-}" in
+            *do=update*) run_update_bg ;;
+            *do=auto-on*) trigger_toggle_auto 1 ;;
+            *do=auto-off*) trigger_toggle_auto 0 ;;
+        esac
+        echo "Status: 303 See Other"
+        echo "Location: /cgi/ThirdParty/magpie/index.cgi/gw/"
+        echo "Cache-Control: no-store"
+        echo
+        exit 0
+    fi
     HOST="$(lan_host)"
     ensure_running "$GW_PORT"
     # 解析真源 caller-keys.json（与 Web 控制台「Gateway」页同一数据源），列出全部网关密钥
@@ -72,7 +121,7 @@ if case "/${PATH_INFO:-}" in *gw*) true;; *) false;; esac; then
     if [ -f "$CALLER_KEYS" ]; then
         # python3 输出：第 1 行 = 首个密钥 secret（调用示例用）；后续行 = 密钥列表 HTML
         PARSED="$(python3 - "$CALLER_KEYS" <<'PYEOF'
-import json, sys, html
+import json, sys, html, subprocess
 keys = []
 try:
     keys = json.load(open(sys.argv[1]))
@@ -80,6 +129,10 @@ except Exception:
     keys = []
 first = ""
 rows = []
+def mask(sec):
+    if len(sec) <= 10:
+        return (sec[:2] + "••••" + sec[-2:]) if sec else ""
+    return sec[:6] + "••••" + sec[-4:]
 for k in keys:
     if not isinstance(k, dict):
         continue
@@ -94,15 +147,24 @@ for k in keys:
         badge += ' <span class="tag">只读</span>'
     rows.append(
         '<dt>' + html.escape(name) + badge + '</dt>'
-        '<dd class="cmd copy-row"><span class="copy-val">' + html.escape(secret) + '</span>'
-        '<button type="button" class="copybtn" onclick="copyVal(this)">复制</button></dd>'
+        '<dd class="cmd copy-row"><span class="copy-val" data-full="' + html.escape(secret, quote=True) + '">' + html.escape(mask(secret)) + '</span>'
+        '<button type="button" class="copybtn" onclick="copyVal(this)">复制全文</button></dd>'
     )
+try:
+    out = subprocess.check_output(["/vol1/@appcenter/magpie/bin/magpie", "--version"], timeout=3, stderr=subprocess.DEVNULL, text=True)
+    core = next((x.strip() for x in out.splitlines() if x.strip()), "未知") or "未知"
+except Exception:
+    core = "未知"
 sys.stdout.write(first + "\n")
+sys.stdout.write(core + "\n")
 sys.stdout.write("\n".join(rows))
 PYEOF
 )"
         GWKEY="$(printf '%s\n' "$PARSED" | sed -n '1p')"
-        KEYS_HTML="$(printf '%s\n' "$PARSED" | sed -n '2,$p')"
+        CORE_VERSION="$(printf '%s\n' "$PARSED" | sed -n '2p')"
+        KEYS_HTML="$(printf '%s\n' "$PARSED" | sed -n '3,$p')"
+        PKG_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*//p' /var/apps/magpie/manifest 2>/dev/null | head -1)"
+        [ -n "$PKG_VERSION" ] || PKG_VERSION="未知"
     fi
     # 取 JSON 形态的接口清单（Accept: application/json），避免把整页 HTML 嵌进来
     API_JSON="$(curl -s --max-time 3 -H 'Accept: application/json' "http://127.0.0.1:${GW_PORT}/" 2>/dev/null)"
@@ -151,6 +213,11 @@ h1{font-size:1.35rem;margin:0 0 .3rem;line-height:1.35}
   padding:.2rem .65rem;cursor:pointer;min-width:4.2em;white-space:nowrap}
 .copybtn:hover{background:#253144;border-color:#3a4c66}
 .copybtn.ok{color:#3ddc84;border-color:#2c5a3e}
+.actbtn{display:inline-block;background:#1c2635;border:1px solid #2c3a4e;border-radius:6px;color:#cfe3ff;
+  font:12.5px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding:.35rem .8rem;cursor:pointer;margin:.25rem .4rem .25rem 0;text-decoration:none}
+.actbtn:hover{background:#253144;border-color:#3a4c66}
+.actbtn.primary{background:#2b5fd9;border-color:#3a72ef;color:#fff}
 a{color:#4f8bff;text-decoration:none;word-break:break-all}
 .tag{display:inline-block;background:#1c2635;border:1px solid #2c3a4e;border-radius:6px;
   padding:.15rem .55rem;margin:.15rem .3rem .15rem 0;font:12px ui-monospace,Consolas,monospace;color:#9fd3ff;word-break:break-all}
@@ -168,6 +235,20 @@ a{color:#4f8bff;text-decoration:none;word-break:break-all}
 </style></head><body><div class="wrap">
 <h1>Magpie API 网关</h1>
 <p class="sub">OpenAI 兼容端点（上游 yetone/magpie）· 状态：<span class="${GW_STATE_CLS}">${GW_STATE}</span></p>
+<div class="card"><h2>版本与更新</h2>
+<dl class="kv">
+<dt>包版本</dt><dd>${PKG_VERSION}（升级请到 飞牛应用中心 → Magpie）</dd>
+<dt>内核版本</dt><dd>${CORE_VERSION}</dd>
+<dt>更新状态</dt><dd>$(update_status_line)</dd>
+</dl>
+<p class="sub" style="margin:.7rem 0 .35rem">「一键更新」只更新内核二进制（走 gh-proxy 校验后替换，失败自动回滚）；包版本仍由飞牛应用中心管理。</p>
+<form method="post" action="/cgi/ThirdParty/magpie/index.cgi/gw/?do=update" style="display:inline">
+<button type="submit" class="actbtn primary">一键更新内核</button></form>
+<form method="post" action="/cgi/ThirdParty/magpie/index.cgi/gw/?do=auto-on" style="display:inline">
+<button type="submit" class="actbtn">开启自动更新</button></form>
+<form method="post" action="/cgi/ThirdParty/magpie/index.cgi/gw/?do=auto-off" style="display:inline">
+<button type="submit" class="actbtn">关闭自动更新</button></form>
+</div>
 <div class="card"><h2>网关地址与密钥</h2>
 <dl class="kv">
 <dt>网关地址</dt><dd class="copy-row"><span class="copy-val">http://${HOST}:${GW_PORT}/</span><button type="button" class="copybtn" onclick="copyVal(this)">复制</button></dd>
@@ -176,7 +257,7 @@ ${KEYS_HTML:-<dt>网关密钥</dt><dd class="cmd">（尚未生成，服务首启
 </dl></div>
 <div class="card"><h2>调用示例</h2>
 <div class="cmd">curl http://${HOST}:${GW_PORT}/v1/chat/completions \
-  -H "Authorization: Bearer ${GWKEY:-<默认密钥>}" \
+  -H "Authorization: Bearer $(printf '%s' "${GWKEY:-}" | python3 -c 'import sys;s=sys.stdin.read().strip();print((s[:6]+"••••"+s[-4:]) if len(s)>10 else s)' 2>/dev/null)" \
   -H "Content-Type: application/json" \
   -d '{"model":"&lt;路由组或模型名&gt;","messages":[{"role":"user","content":"hi"}]}'</div></div>
 <div class="card"><h2>支持的接口（来自网关实时返回）</h2>
@@ -186,7 +267,7 @@ ${API_TAGS}</div>
 <script>
 function copyVal(btn){
   var span = btn.previousElementSibling;
-  var txt = span ? span.textContent : '';
+  var txt = span ? (span.getAttribute('data-full') || span.textContent) : '';
   if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
     navigator.clipboard.writeText(txt).then(function(){ mark(btn); }, function(){ fallback(txt, btn); });
   } else {
