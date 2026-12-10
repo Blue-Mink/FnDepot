@@ -687,7 +687,7 @@
       "maintainer_url": "https://github.com/yetone",
       "distributor": "Blue-Mink",
       "distributor_url": "https://github.com/Blue-Mink",
-      "run_as": "package",
+      "run_as": "root",
       "install_type": "",
       "is_docker": false,
       "service_port": "36140",
