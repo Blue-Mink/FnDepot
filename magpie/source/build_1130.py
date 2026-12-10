@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build magpie 1.1.23 FPK: staging copy (exclude pycache/dist) + fnpack + verify."""
+"""Build magpie 1.1.30 FPK: staging copy (exclude pycache/dist) + fnpack + verify."""
 import hashlib
 import os
 import re
@@ -11,7 +11,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FNPACK = os.environ.get("FNPACK_BIN", "fnpack")
-VER = "1.1.23"
+VER = "1.1.30"
 OUT = os.path.join(HERE, "dist", f"magpie-{VER}-fnos-amd64.fpk")
 
 
@@ -38,8 +38,8 @@ def sha256(p):
 
 # ---- 1. source sanity ----
 man = open(os.path.join(HERE, "manifest"), encoding="utf-8").read()
-assert re.search(r"^version\s+= 1\.1\.23$", man, re.M), "manifest version != 1.1.23"
-assert "1.1.23：" in man, "changelog not updated for 1.1.23"
+assert re.search(r"^version\s+= 1\.1\.30$", man, re.M), "manifest version != 1.1.30"
+assert "1.1.30：" in man, "changelog not updated for 1.1.30"
 for f in ("wizard/install", "wizard/uninstall", "wizard/config",
           "app/ui/config", "app/ui/index.cgi", "app/magpie-gateway-proxy.py"):
     p = os.path.join(HERE, f)
@@ -48,16 +48,34 @@ import json
 for f in ("wizard/install", "wizard/uninstall", "wizard/config", "app/ui/config"):
     json.load(open(os.path.join(HERE, f), encoding="utf-8"))
 ui_cfg = json.load(open(os.path.join(HERE, "app/ui/config"), encoding="utf-8"))
-assert set(ui_cfg[".url"]) == {"magpie.Application"}, ui_cfg[".url"].keys()
+assert set(ui_cfg[".url"]) == {"magpie.Application", "magpie.Gateway"}, ui_cfg[".url"].keys()
+assert ui_cfg[".url"]["magpie.Gateway"]["url"] == "/app/magpie/gateway/", "API入口URL非同prefix子路径"
+_proxy = open(os.path.join(HERE, "app", "magpie-gateway-proxy.py"), encoding="utf-8").read()
+assert 'API_PREFIX = PREFIX + "/gateway"' in _proxy, "sidecar API_PREFIX 未改子路径"
+assert _proxy.index("for pre in (API_PREFIX, PREFIX):") > 0, "sidecar 剥前缀顺序未改"
 assert "magpie.Application" in man, "desktop_applaunchname must exist in .url"
 main_sh = open(os.path.join(HERE, "cmd/main"), encoding="utf-8").read()
 assert "export MAGPIE_NO_ACCOUNTS" not in main_sh, "launcher still forces accounts off"
+bin_md5 = md5(os.path.join(HERE, "app", "bin", "magpie"))
+assert bin_md5.startswith("ea7e552a"), "binary not synced 0.1.5425: " + bin_md5
+# regression guard: dual-port wizard config must be present
+for wf in ("wizard/install", "wizard/config"):
+    wt = open(os.path.join(HERE, wf), encoding="utf-8").read()
+    assert "wizard_access_port" in wt and "wizard_gateway_port" in wt, f"{wf}: dual-port config missing"
+for cf in ("cmd/install_callback", "cmd/config_callback"):
+    ct = open(os.path.join(HERE, cf), encoding="utf-8").read()
+    assert "wizard_gateway_port" in ct and "GW_PORT" in ct, f"{cf}: dual-port handling missing"
+assert "update-v2" in open(os.path.join(HERE, "app", "ui", "index.cgi"), encoding="utf-8").read(), "index.cgi not update-v2"
+assert "deploy_autoupdate" in main_sh, "cmd/main missing deploy_autoupdate"
+assert re.search(r'"run-as"\s*:\s*"root"', open(os.path.join(HERE, "config", "privilege"), encoding="utf-8").read()), "privilege not root"
+for af in ("autoupdate/autoupdate.sh", "autoupdate/magpie-autoupdate.service", "autoupdate/magpie-autoupdate.timer"):
+    assert os.path.getsize(os.path.join(HERE, "app", af)) > 40, "missing " + af
 print("source tree OK")
 
 # ---- 2. staging copy ----
-staging = tempfile.mkdtemp(prefix="magpie1114-")
+staging = tempfile.mkdtemp(prefix="magpie1129-")
 ignore = shutil.ignore_patterns(".git", "dist", "build-records", "__pycache__",
-                                "*.pyc", "magpie.fpk", "*.fpk")
+                                "*.pyc", "magpie.fpk", "*.fpk", "*.bak", "*.bak-*", "*.bak_*")
 shutil.copytree(HERE, os.path.join(staging, "tree"), ignore=ignore)
 tree = os.path.join(staging, "tree")
 for root, _, files in os.walk(tree):
@@ -99,7 +117,7 @@ for need in ("cmd/main", "cmd/install_callback", "cmd/uninstall_callback",
              "wizard/install", "wizard/uninstall", "wizard/config"):
     assert need in names, f"missing member {need}"
 pkg_man = t.extractfile("manifest").read().decode()
-assert "version               = 1.1.23" in pkg_man
+assert "version               = 1.1.30" in pkg_man
 mchk = re.search(r"^checksum\s+= (\w+)$", pkg_man, re.M)
 assert mchk, "no checksum in manifest"
 app_tgz = t.extractfile("app.tgz")
@@ -114,6 +132,8 @@ for need in ("bin/magpie", "ui/config", "ui/index.cgi", "ui/images/icon_0.png",
              "ui/images/icon_64.png", "ui/images/icon_256.png", "ui/images/icon_512.png",
              "magpie-gateway-proxy.py"):
     assert need in anames, f"app.tgz missing {need}"
+for need in ("autoupdate/autoupdate.sh", "autoupdate/magpie-autoupdate.service", "autoupdate/magpie-autoupdate.timer"):
+    assert need in anames, "app.tgz missing " + need
 assert not any("pyc" in n or "__pycache__" in n for n in anames), "pyc leaked into app.tgz"
 # wizard content round-trip
 for wf in ("install", "uninstall", "config"):

@@ -692,6 +692,22 @@
       "is_docker": false,
       "service_port": "36140",
       "releases": {
+        "1.1.30": {
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.30/magpie-1.1.30-fnos-amd64.fpk",
+              "sha256": "fbfd40c7b93dcf11331103262b5f0b4bdebfa59b171c3ce4885602a2f45c7f12",
+              "size": 43823632
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.30/magpie-1.1.30-fnos-arm64.fpk",
+              "sha256": "7f23b41eebb02ee62b18a24fddd0f8a4ea0e2adf29305dc57e74dd18ada6a449",
+              "size": 41022060
+            }
+          },
+          "changelog": "1.1.30：恢复双端口向导（Web/网关端口独立可配），内核同步 v0.1.5425。近期归类：入口—恢复「Magpie API」走统一网关 /app/magpie/gateway/，修 Not Found 与视图覆盖；网关页—「版本与更新」合卡、密钥打码+一键复制、修按钮无响应；权限—root 运行 + 内核一键/自动更新（校验回滚防重入）；边车—修 POST 分块挂起与跨源 403。",
+          "updated_at": "2026-12-10T00:00:00Z"
+        },
         "1.1.29": {
           "packages": {
             "x86": {

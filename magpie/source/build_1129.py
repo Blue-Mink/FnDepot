@@ -68,7 +68,7 @@ print("source tree OK")
 # ---- 2. staging copy ----
 staging = tempfile.mkdtemp(prefix="magpie1129-")
 ignore = shutil.ignore_patterns(".git", "dist", "build-records", "__pycache__",
-                                "*.pyc", "magpie.fpk", "*.fpk")
+                                "*.pyc", "magpie.fpk", "*.fpk", "*.bak", "*.bak-*", "*.bak_*")
 shutil.copytree(HERE, os.path.join(staging, "tree"), ignore=ignore)
 tree = os.path.join(staging, "tree")
 for root, _, files in os.walk(tree):

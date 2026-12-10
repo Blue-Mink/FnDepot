@@ -73,7 +73,7 @@ print("source tree OK")
 # ---- 2. staging copy (swap binary + platform=arm) ----
 staging = tempfile.mkdtemp(prefix="magpie1129arm-")
 ignore = shutil.ignore_patterns(".git", "dist", "build-records", "__pycache__",
-                                "*.pyc", "magpie.fpk", "*.fpk")
+                                "*.pyc", "magpie.fpk", "*.fpk", "*.bak", "*.bak-*", "*.bak_*")
 shutil.copytree(HERE, os.path.join(staging, "tree"), ignore=ignore)
 tree = os.path.join(staging, "tree")
 # swap binary
