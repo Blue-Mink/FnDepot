@@ -693,6 +693,8 @@
       "service_port": "36140",
       "releases": {
         "1.1.30": {
+          "updated_at": "2026-12-10T05:27:45+08:00",
+          "changelog": "Magpie 本地 API 网关飞牛 FPK 打包版，内核同步上游 v0.1.5425。\n\n## 本版更新（1.1.30）\n恢复双端口向导（Web/网关端口独立可配）。\n- 入口：恢复「Magpie API」走统一网关 /app/magpie/gateway/，修 Not Found 与视图覆盖\n- 网关页：「版本与更新」合卡、密钥打码+一键复制、修按钮无响应\n- 权限：root 运行 + 内核一键/自动更新（校验回滚防重入）\n- 边车：修 POST 分块挂起与跨源 403\n\n## 安装\n在飞牛应用中心或 FnDepot 商店安装；安装向导可分别配置 Web 端口（默认 36140）与网关端口（默认 36141）。\n\n## 资产\n- `magpie-1.1.30-fnos-amd64.fpk` — x86_64\n- `magpie-1.1.30-fnos-arm64.fpk` — ARM64\n- 对应 `.sha256` 校验文件\n\n上游项目：https://github.com/yetone/magpie",
           "packages": {
             "x86": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.30/magpie-1.1.30-fnos-amd64.fpk",
@@ -704,9 +706,7 @@
               "sha256": "7f23b41eebb02ee62b18a24fddd0f8a4ea0e2adf29305dc57e74dd18ada6a449",
               "size": 41022060
             }
-          },
-          "changelog": "1.1.30：恢复双端口向导（Web/网关端口独立可配），内核同步 v0.1.5425。近期归类：入口—恢复「Magpie API」走统一网关 /app/magpie/gateway/，修 Not Found 与视图覆盖；网关页—「版本与更新」合卡、密钥打码+一键复制、修按钮无响应；权限—root 运行 + 内核一键/自动更新（校验回滚防重入）；边车—修 POST 分块挂起与跨源 403。",
-          "updated_at": "2026-12-10T00:00:00Z"
+          }
         },
         "1.1.29": {
           "packages": {
@@ -723,38 +723,6 @@
           },
           "changelog": "1.1.29：API 说明页「版本」与「内核更新」合并为「版本与更新」单卡；1.1.28：修 API 说明页三个按钮无反应（网关边车透传 POST ?do= 给 index.cgi）；1.1.27/1.1.26：API 入口改独立网关子路径 /app/magpie/gateway/ 修复 Not Found；1.1.24：root 权限 + 网关密钥打码/复制 + 版本卡片 + 一键更新；同步上游 v0.1.5425",
           "updated_at": "2026-12-10T00:00:00Z"
-        },
-        "1.1.19": {
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.19/magpie-1.1.19-fnos-amd64.fpk",
-              "sha256": "9fa59bc6c9ebc6e3cd502ba0296388594273cf9cdba25ec72b2548e7c09df009",
-              "size": 28762425
-            },
-            "arm": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.19/magpie-1.1.19-fnos-arm64.fpk",
-              "sha256": "76fc753192351493541737df96c470451110549c22e0322178d50c6dd6edbc35",
-              "size": 26889893
-            }
-          },
-          "changelog": "1.1.19：入口说明页「默认密钥」改为列出全部网关密钥（改读 caller-keys.json 真源，与 Gateway 页实时同步）；同步上游二进制至 v0.1.2638；1.1.14：网关说明页「网关地址」与「默认密钥」加复制按钮；1.1.13：桌面入口改走统一网关 /app/magpie/（修 fn connect 远程跳登录页）；1.1.9：同步上游 v0.1.1635、修正署名为上游开发者 yetone",
-          "updated_at": "2026-11-02T00:12:39Z"
-        },
-        "1.1.14": {
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.14/magpie-1.1.14-fnos-amd64.fpk",
-              "sha256": "4f341601d255aebbf4c84b30a510fddb8b7fb9016c731986f2fbf3b86ead10f3",
-              "size": 21233810
-            },
-            "arm": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/magpie-v1.1.14/magpie-1.1.14-fnos-arm64.fpk",
-              "sha256": "67c6e7ae01e7128d8350ffe487d7635f503a5d278de5622dddb24b1e2a2a9f71",
-              "size": 19655190
-            }
-          },
-          "changelog": "1.1.14：网关说明页「网关地址」与「默认密钥」加复制按钮；1.1.13：桌面入口改走统一网关 /app/magpie/（修 fn connect 远程跳登录页）；1.1.9：同步上游 v0.1.1635、修正署名为上游开发者 yetone",
-          "updated_at": "2026-10-28T00:31:16Z"
         }
       }
     },
