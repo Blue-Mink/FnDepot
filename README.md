@@ -12,7 +12,7 @@
 [![GitHub forks](https://img.shields.io/github/forks/Blue-Mink/FnDepot?style=social)](https://github.com/Blue-Mink/FnDepot)
 [![GitHub issues](https://img.shields.io/github/issues/Blue-Mink/FnDepot)](https://github.com/Blue-Mink/FnDepot/issues)
 
-[🔗 添加本源](https://github.com/Blue-Mink/FnDepot) · [📖 使用文档](https://github.com/EWEDLCM/FnDepot) · [🐛 问题反馈](https://github.com/Blue-Mink/FnDepot/issues)
+[🔗 添加本源](https://github.com/Blue-Mink/FnDepot) · [📖 使用文档](https://github.com/EWEDLCM/FnDepot) · [🐛 问题反馈](https://github.com/Blue-Mink/FnDepot/issues) · [📜 社区应用规范](https://github.com/Blue-Mink/moo/blob/main/docs/COMMUNITY-APP-STANDARDS.md)
 
 </div>
 
@@ -403,7 +403,7 @@ Moo 的伴侣工具：粘贴第三方 GitHub 仓库链接，自动发现其中�
 
 <div align="center">
 
-[![Moo Mate](https://img.shields.io/badge/Moo%20Mate-v0.2.76-blue?style=flat-square)](https://github.com/Blue-Mink/moo/releases/tag/mate-v0.2.76) [![Platform](https://img.shields.io/badge/Platform-x86__64%20%7C%20ARM64-lightgrey?style=flat-square)](#)
+[![Moo Mate](https://img.shields.io/badge/Moo%20Mate-v0.2.77-blue?style=flat-square)](https://github.com/Blue-Mink/moo/releases/tag/mate-v0.2.77) [![Platform](https://img.shields.io/badge/Platform-x86__64%20%7C%20ARM64-lightgrey?style=flat-square)](#)
 
 </div>
 
@@ -413,8 +413,8 @@ Moo 的伴侣工具：粘贴第三方 GitHub 仓库链接，自动发现其中�
 | :--- | :--- |
 | 👨‍💻 **开发者** | [Blue-Mink](https://github.com/Blue-Mink) |
 | 📁 **项目** | [moo](https://github.com/Blue-Mink/moo)（`cmd/moo-mate`，MIT 许可） |
-| 📥 **安装方式** | 在 FnDepot 添加本源后搜索「Moo Mate」；或直接下载 [x86](https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.76/moo-mate_0.2.76_x86.fpk) / [arm64](https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.76/moo-mate_0.2.76_arm.fpk)（附 `.sha256` 校验）手动安装 |
-| 🏷️ **版本** | v0.2.76（x86 / arm） |
+| 📥 **安装方式** | 在 FnDepot 添加本源后搜索「Moo Mate」；或直接下载 [x86](https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.77/moo-mate_0.2.77_x86.fpk) / [arm64](https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.77/moo-mate_0.2.77_arm.fpk)（附 `.sha256` 校验）手动安装 |
+| 🏷️ **版本** | v0.2.77（x86 / arm） |
 | 🌐 **入口** | 面板网关 `/app/moo-mate/`（本机回环端口 38108） |
 | 📖 **详细说明** | [moo-mate/README.md](moo-mate/README.md) |
 
