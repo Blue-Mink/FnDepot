@@ -74,6 +74,22 @@
       "is_docker": false,
       "service_port": "32610",
       "releases": {
+        "0.0.65": {
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/fnradio/releases/download/v0.0.65/fnradio-0.0.65-fnos-amd64.fpk",
+              "sha256": "0c2b98af15841b546880b98b0ebbb39c90cf6c5bebbf55c3f683f091283c5ae0",
+              "size": 4483025
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/fnradio/releases/download/v0.0.65/fnradio-0.0.65-fnos-arm64.fpk",
+              "sha256": "fa094c8638c5350c330fc42db531cce10a148e8fb95b033aba54dac5de0346da",
+              "size": 4087556
+            }
+          },
+          "changelog": "0.0.65：版本号维护更新，功能与 0.0.64 一致，沿用 fnpack 官方签名打包。0.0.64：修复应用内「检查更新」更新日志展示错误（条目重复 / 版本号双前缀）。0.0.63：网页端设置页去掉底部长空白；图标全部换为翠绿青柠 640 全高清版。0.0.62：台湾图标重绘、港澳并入中国电台源；检查更新改关于页就地显示。",
+          "updated_at": "2026-12-13T00:00:00Z"
+        },
         "0.0.63": {
           "packages": {
             "x86": {
