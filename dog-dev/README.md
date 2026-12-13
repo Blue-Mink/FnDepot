@@ -6,8 +6,8 @@
 
 | | |
 |---|---|
-| 包版本 | **v1.3.16** |
-| FPK | [amd64](https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.16/dog-dev_1.3.16_x86.fpk) / [arm64](https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.16/dog-dev_1.3.16_arm.fpk) |
+| 包版本 | **v1.3.17** |
+| FPK | [amd64](https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.17/dog-dev_1.3.17_x86.fpk) / [arm64](https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.17/dog-dev_1.3.17_arm.fpk) |
 | SHA256 | 同目录 `fpk.sha256` |
 | 默认端口 | 代理 37710 / 控制台 37717 |
 | 原项目 | [MisiteQ/github-plus-plus](https://github.com/MisiteQ/github-plus-plus) |
@@ -27,5 +27,5 @@
 
 ## 源码
 
-- [`source/`](source/) — [Blue-Mink/dog-dev](https://github.com/Blue-Mink/dog-dev) 源码快照（与 v1.3.16 tag 树一致）
+- [`source/`](source/) — [Blue-Mink/dog-dev](https://github.com/Blue-Mink/dog-dev) 源码快照（与 v1.3.17 tag 树一致）
 - 应用本体基于 GitHub++ 深度定制，版权归 [MisiteQ](https://github.com/MisiteQ) 所有
