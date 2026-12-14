@@ -306,6 +306,22 @@
       "is_docker": true,
       "service_port": "33000",
       "releases": {
+        "1.0.0-rc.52": {
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/new-api-v1.0.0-rc.52/new-api-1.0.0-rc.52-fnos-amd64-root.fpk",
+              "sha256": "f913e45a82fc7fd6ad92e3e397462203c9519c3ebb7e9b8699e06f74d1418858",
+              "size": 45234826
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/new-api-v1.0.0-rc.52/new-api-1.0.0-rc.52-fnos-arm64-root.fpk",
+              "sha256": "b984efc183e4afe9eaff52772ed83213546bcb125508ae4afd04cfccb3401c79",
+              "size": 43001293
+            }
+          },
+          "changelog": "1.0.0-rc.52（对应上游 QuantumNous/new-api v1.0.0-rc.52）：升级至官方 rc.52 二进制；前端由 React Router 迁至 TanStack Router；桌面入口改走飞牛统一网关 /app/new-api（sidecar 运行时注入 basepath 与 API 前缀，端口可改不影响入口）。新增卸载向导：卸载时可选保留数据（默认）或彻底清除数据库/渠道/密钥/用量；卸载回调按序停 watchdog、网关 sidecar 与主进程，删除仅对 @appdata/@appconf 数据目录生效。",
+          "updated_at": "2026-12-14T04:48:32Z"
+        },
         "1.0.0-rc.37": {
           "packages": {
             "x86": {
@@ -321,17 +337,6 @@
           },
           "changelog": "基于 QuantumNous/new-api 官方 v1.0.0-rc.37 Linux 二进制构建；定价表达式编辑器（旧定价将弃用）、任务插件流式输出与市场增强、渠道创建编辑统一、通行密钥多域名；root 权限测试验证版（amd64 已在 fnOS x86_64 实机验证）；新增 arm64 架构包（未实机验证）；默认端口 33000，应用中心 iframe 入口",
           "updated_at": "2026-09-11T17:37:30Z"
-        },
-        "1.0.0-rc.27": {
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/new-api-v1.0.0-rc.27-fnos-amd64-root/new-api-1.0.0-rc.27-fnos-amd64-root.fpk",
-              "sha256": "65c6842986fdd18d1898e8dc883f42fb3773407244891ce83a8d88a180b27bb1",
-              "size": 38739311
-            }
-          },
-          "changelog": "new-api fnOS amd64 root 测试验证版。 SHA256: 65c6842986fdd18d1898e8dc883f42fb3773407244891ce83a8d88a180b27bb1 本版补齐 icon_64.png / icon_256.png 图标兼容文件。 保留旧版本 Release，本次仅替换同 tag 下 rc.27 root 包资产。",
-          "updated_at": "2026-08-30T16:49:26Z"
         }
       }
     },

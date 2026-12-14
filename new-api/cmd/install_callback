@@ -1,5 +1,0 @@
-#!/bin/bash
-set -euo pipefail
-. "$(dirname "$0")/common"
-save_config
-exit 0
