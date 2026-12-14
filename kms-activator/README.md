@@ -6,7 +6,7 @@
 
 <div align="center">
 
-[![FPK](https://img.shields.io/badge/FPK-v1.1.10-green?style=flat-square)](https://github.com/Blue-Mink/FnDepot/releases/tag/kms-activator-v1.1.10)
+[![FPK](https://img.shields.io/badge/FPK-v1.1.16-green?style=flat-square)](https://github.com/Blue-Mink/FnDepot/releases/tag/kms-activator-v1.1.16)
 ![Platform](https://img.shields.io/badge/Platform-x86__64-lightgrey?style=flat-square)
 ![Port](https://img.shields.io/badge/Port-1688-blue?style=flat-square)
 
@@ -14,7 +14,7 @@
 
 ## 安装与启动
 
-1. 应用中心 → 手动安装 → 选择 `KmsActivator-1.1.10-fnos-amd64.fpk`（校验值见 [fpk.sha256](fpk.sha256)）
+1. 应用中心 → 手动安装 → 选择 `KmsActivator-1.1.16-fnos-amd64.fpk`（校验值见 [fpk.sha256](fpk.sha256)）
 2. 安装完成后打开应用页面，点「启动」；页面显示「运行中」即已就绪
 3. 应用中心的「停用 / 启用」与页面按钮会互相同步状态
 
@@ -32,15 +32,16 @@
 
 ## 相比 1.0.0 的改动
 
-| 项目 | 1.0.0 | 本版 1.1.10 |
+| 项目 | 1.0.0 | 本版 1.1.16 |
 | :--- | :--- | :--- |
 | 监听端口 | 11688，靠 1688→11688 转发 | **1688** 直接监听 |
 | 端口转发 | iptables REDIRECT（非 root 下必然失败，页面却仍显示「运行中」，客户端连不上） | 不再使用任何 nat / iptables 规则 |
 | 运行权限 | 包用户，无法绑定 1688 | 以 root 启动**只为绑定 1688**，绑定后立即降权到应用用户运行 |
 | 启停 | 网页直启，绕过应用中心造成状态背离 | 优先走 `appcenter-cli`，调不动时直启并在页面如实提示 |
 | 界面 | 单页浅色 | 简约版式、深色命令块、Windows Server 板块、明暗主题（自动 / 浅色 / 深色） |
-| 图标 | 64px 原图，高分屏发糊 | 按上游原版构图矢量重绘，64/128/256/512 各按目标尺寸出图 |
+| 图标 | 64px 原图，高分屏发糊 | 8 个槽位统一 512 母版高清图，桌面与详情弹窗均清晰 |
 | 署名 | 指向名下并无此项目的账号 | Blue-Mink（真实上游为 vlmcsd，见下方致谢） |
+| HEU 客户端 | 未提供 | 同包提供 v23.1.0 与 v65.0.1 两个版本，页面分别下载并自带 SHA256 |
 
 ## 已知边界
 

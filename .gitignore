@@ -7,3 +7,6 @@ node_modules/
 *.fpk
 dist/
 dist-*/
+# KMS HEU exe：只作为 Release 资产下发，源码镜像内保留副本供重建但不入库
+kms-activator/*.exe
+kms-activator/source/heu/*.exe

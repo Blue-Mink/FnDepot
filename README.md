@@ -70,13 +70,13 @@ Go 单二进制原生在线电台应用（无 Docker、无 Python 依赖，前�
 
 ### 🔑 KMS Activator
 
-基于 vlmcsd 的局域网 KMS 激活服务，为 Windows / Windows Server / Office 提供批量激活：直接监听标准端口 1688，客户端 `slmgr /skms <NAS IP>` 无需带端口；网页启停与应用中心状态同步，内置 GVLK 密钥表与分步激活指引，支持浅色 / 深色 / 跟随系统主题。
+基于 vlmcsd 的局域网 KMS 激活服务，为 Windows / Windows Server / Office 提供批量激活：直接监听标准端口 1688，客户端 `slmgr /skms <NAS IP>` 无需带端口；网页启停与应用中心状态同步，内置 GVLK 密钥表与分步激活指引，支持浅色 / 深色 / 跟随系统主题；图标全槽位高清化。
 
 <br/>
 
 <div align="center">
 
-[![KMS](https://img.shields.io/badge/KMS--Activator-v1.1.10-red?style=flat-square)](https://github.com/Blue-Mink/FnDepot/releases/tag/kms-activator-v1.1.10) [![Platform](https://img.shields.io/badge/Platform-x86__64-lightgrey?style=flat-square)](#)
+[![KMS](https://img.shields.io/badge/KMS--Activator-v1.1.16-red?style=flat-square)](https://github.com/Blue-Mink/FnDepot/releases/tag/kms-activator-v1.1.16) [![Platform](https://img.shields.io/badge/Platform-x86__64-lightgrey?style=flat-square)](#)
 
 </div>
 
@@ -86,8 +86,8 @@ Go 单二进制原生在线电台应用（无 Docker、无 Python 依赖，前�
 | :--- | :--- |
 | 👨‍💻 **打包维护** | [Blue-Mink](https://github.com/Blue-Mink) |
 | 📁 **原项目** | vlmcsd（原上游 `SystemInflux/vlmcsd` 已下架，可参考分支 [kkkgo/vlmcsd](https://github.com/kkkgo/vlmcsd)） |
-| 📥 **安装方式** | 下载 [KmsActivator-1.1.10-fnos-amd64.fpk](https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.10/KmsActivator-1.1.10-fnos-amd64.fpk) ([sha256](https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.10/KmsActivator-1.1.10-fnos-amd64.fpk.sha256)) 在 fnOS 应用中心手动安装 |
-| 🏷️ **版本** | v1.1.10（v1.0.x 已废弃：1688→11688 转发在非 root 下必然失败，客户端始终连不上） |
+| 📥 **安装方式** | 下载 [KmsActivator-1.1.16-fnos-amd64.fpk](https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.16/KmsActivator-1.1.16-fnos-amd64.fpk) ([sha256](https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.16/KmsActivator-1.1.16-fnos-amd64.fpk.sha256)) 在 fnOS 应用中心手动安装 |
+| 🏷️ **版本** | v1.1.16（v1.0.x 已废弃：1688→11688 转发在非 root 下必然失败；现托管 HEU 客户端 v23/v65 双版本） |
 | 🌐 **服务端口** | 1688（KMS 标准端口，仅 x86_64） |
 | 📖 **详细说明** | [kms-activator/README.md](kms-activator/README.md) |
 

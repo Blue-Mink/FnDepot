@@ -55,6 +55,17 @@ vlmcsd_pid() {
     return 1
 }
 
+# 等端口就绪（替代固定 sleep；vlmcsd 冷启动约 20ms，轮询更快更稳）
+vlmcsd_ready() {
+    local n=0
+    while [ "$n" -lt 40 ]; do
+        if vlmcsd_pid > /dev/null; then return 0; fi
+        sleep 0.05
+        n=$((n+1))
+    done
+    return 1
+}
+
 # root 时绑定特权端口后立刻降权（特权只用于 bind）
 vlmcsd_spawn() {
     if [ "$(id -u)" = "0" ] && id "$RUNAS_USER" >/dev/null 2>&1; then
@@ -65,6 +76,34 @@ vlmcsd_spawn() {
 }
 
 # ===== API =====
+# HEU download: BEFORE generic json header to avoid polluting binary
+# heu23/heu65 are explicit; bare heu kept as v23 alias for backward compat
+if [ "$ACTION" = "api" ] && { [ "${REL#*/}" = "download/heu" ] || [ "${REL#*/}" = "download/heu23" ] || [ "${REL#*/}" = "download/heu65" ]; }; then
+    case "${REL##*/}" in
+        heu65)          HEU_F="HEU_KMS_Activator_v65.0.1.exe" ;;
+        *)              HEU_F="HEU_KMS_Activator_v23.1.0.exe" ;;
+    esac
+    HEU="$APPDEST/heu/$HEU_F"
+    if [ -f "$HEU" ]; then
+        printf "Content-Type: application/octet-stream
+"
+        printf "Content-Disposition: attachment; filename="$HEU_F"
+"
+        printf "Content-Length: %s
+" "$(stat -c %s "$HEU")"
+        printf "Cache-Control: no-store
+
+"
+        cat "$HEU"
+    else
+        printf "Content-Type: text/plain; charset=utf-8
+
+"
+        echo "HEU tool file missing"
+    fi
+    exit 0
+fi
+
 if [ "$ACTION" = "api" ]; then
     echo "Content-Type: application/json; charset=utf-8"
     echo ""
@@ -89,11 +128,11 @@ if [ "$ACTION" = "api" ]; then
         # 优先走应用中心，保证平台记账一致
         NOTE=""
         if command -v appcenter-cli >/dev/null 2>&1 && appcenter-cli start "$APPNAME" >/dev/null 2>&1; then
-            sleep 2
+            vlmcsd_ready || sleep 2
         else
             vlmcsd_spawn
             NOTE="已由网页启动，应用中心状态可能不同步"
-            sleep 1
+            vlmcsd_ready || sleep 1
         fi
         if vlmcsd_pid > /dev/null; then
             echo "{\"status\":\"ok\",\"note\":\"${NOTE}\"}"
@@ -110,9 +149,9 @@ if [ "$ACTION" = "api" ]; then
         pid=$(vlmcsd_pid)
         if [ -n "$pid" ]; then
             kill -TERM "$pid" 2>/dev/null
-            sleep 1
-            kill -KILL "$pid" 2>/dev/null
-            sleep 1
+            n=0
+            while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 20 ]; do sleep 0.05; n=$((n+1)); done
+            if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null; sleep 0.1; fi
         fi
         rm -f "$PID_FILE"
         echo "{\"status\":\"ok\",\"note\":\"${NOTE}\"}"
@@ -146,17 +185,29 @@ cat << HTML
 :root{
   --bg:#fafafa; --card:#fff; --line:#eaebee; --line2:#f2f3f5;
   --fg:#1b1f24; --fg2:#6b7280; --fg3:#9ca3af; --ac:#2f6feb;
-  /* 命令区：深色是设计本意，两种主题下都保持深色 */
-  --cmd-bg:#111827; --cmd-bd:#212c3b; --cmd-fg:#e6eaf2;
-  --btn:#fff; --btn-h:#f6f7f8; --btn-fg:var(--fg); --btn-bd:var(--line);
-  --nb:#f0e0b8; --nbg:#fffbf1; --nfg:#7a6220;
+  --card2:#fff; --hover:#f6f7f8; --dotoff:#d4d7dc;
+  --notebg:#fffbf1; --noteline:#f0e0b8; --notefg:#7a6220;
+  --cmdbg:#111827; --cmdline:#212c3b; --cmdfg:#e6eaf2;
+  --copybg:#1c2635; --copyline:#2c3a4e; --copyfg:#c3cddb; --copyhover:#25334a;
 }
-html[data-t=dark]{
-  --bg:#0e1116; --card:#161b22; --line:#262d38; --line2:#1f2630;
-  --fg:#e6eaf2; --fg2:#98a2b3; --fg3:#6b7280; --ac:#4f88ff;
-  --cmd-bg:#0b0f16; --cmd-bd:#26303f;
-  --btn:#1f2630; --btn-h:#273140; --btn-fg:#e6eaf2; --btn-bd:#2c3746;
-  --nb:#4a3c14; --nbg:#211b0b; --nfg:#e3c878;
+/* 深色：JS 会把 data-theme 显式写成 light/dark；无 JS 时由下面的媒体查询兜底 */
+:root[data-theme="dark"]{
+  --bg:#0f1420; --card:#161c28; --line:#242f41; --line2:#1d2634;
+  --fg:#e6eaf2; --fg2:#9aa6b8; --fg3:#6f7b8d; --ac:#4f8bff;
+  --card2:#1c2532; --hover:#222d3d; --dotoff:#39445a;
+  --notebg:#241f14; --noteline:#4a3f22; --notefg:#d9bf7a;
+  --cmdbg:#0b111c; --cmdline:#212c3b; --cmdfg:#e6eaf2;
+  --copybg:#1c2635; --copyline:#2c3a4e; --copyfg:#c3cddb; --copyhover:#25334a;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme]){
+  --bg:#0f1420; --card:#161c28; --line:#242f41; --line2:#1d2634;
+  --fg:#e6eaf2; --fg2:#9aa6b8; --fg3:#6f7b8d; --ac:#4f8bff;
+  --card2:#1c2532; --hover:#222d3d; --dotoff:#39445a;
+  --notebg:#241f14; --noteline:#4a3f22; --notefg:#d9bf7a;
+  --cmdbg:#0b111c; --cmdline:#212c3b; --cmdfg:#e6eaf2;
+  --copybg:#1c2635; --copyline:#2c3a4e; --copyfg:#c3cddb; --copyhover:#25334a;
+  }
 }
 *{box-sizing:border-box}
 body{
@@ -171,14 +222,16 @@ h2{font-size:14px;font-weight:600;margin:0 0 4px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:14px}
 .hint{color:var(--fg2);font-size:13px;margin:0 0 14px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:12.5px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:2px}
+#themeBtn{min-width:6.6em;flex:none}
 .rowhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .st{display:flex;align-items:center;gap:8px;font-size:14px}
 .st #stTxt{min-width:5em}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--fg3);flex:none}
-.dot.on{background:#16a34a}.dot.off{background:#d4d7dc}.dot.busy{background:#f59e0b}
+.dot.on{background:#16a34a}.dot.off{background:var(--dotoff)}.dot.busy{background:#f59e0b}
 .ops{display:flex;gap:8px}
-.btn{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;border:1px solid var(--btn-bd);background:var(--btn);color:var(--btn-fg);cursor:pointer}
-.btn:hover:not(:disabled){background:var(--btn-h)}
+.btn{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--fg);cursor:pointer}
+.btn:hover:not(:disabled){background:var(--hover)}
 .btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
 .btn.pri:hover:not(:disabled){background:#2560d8}
 .btn:disabled{opacity:.45;cursor:default}
@@ -186,7 +239,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",mo
 .meta div{display:flex;gap:8px;align-items:baseline}
 .meta dt{color:var(--fg2);font-size:12.5px;margin:0}
 .meta dd{margin:0;font-size:13px}
-.note{margin-top:14px;padding:10px 12px;border:1px solid var(--nb);background:var(--nbg);border-radius:8px;font-size:12.5px;color:var(--nfg)}
+.note{margin-top:14px;padding:10px 12px;border:1px solid var(--noteline);background:var(--notebg);border-radius:8px;font-size:12.5px;color:var(--notefg)}
+.note code{overflow-wrap:anywhere;word-break:break-all}
 ol.steps{list-style:none;counter-reset:s;margin:0;padding:0}
 ol.steps>li{counter-increment:s;display:grid;grid-template-columns:18px 1fr;column-gap:6px;margin:0 0 10px}
 ol.steps>li:last-child{margin-bottom:0}
@@ -194,17 +248,12 @@ ol.steps>li::before{content:counter(s);grid-column:1;grid-row:1;color:var(--fg3)
 .lb{grid-column:2;grid-row:1;color:var(--fg2);font-size:12.5px;margin:0 0 5px}
 /* 深色命令块 */
 .cmd{grid-column:2;grid-row:2;display:flex;align-items:center;justify-content:space-between;gap:12px;
-     padding:9px 10px 9px 12px;border:1px solid var(--cmd-bd);border-radius:8px;background:var(--cmd-bg)}
-.cmd code{flex:1;min-width:0;color:var(--cmd-fg);white-space:nowrap;overflow-x:auto}
+     padding:9px 10px 9px 12px;border:1px solid var(--cmdline);border-radius:8px;background:var(--cmdbg)}
+.cmd code{flex:1;min-width:0;color:var(--cmdfg);white-space:nowrap;overflow-x:auto}
 .cmd code::-webkit-scrollbar{height:0}
-.copy{border:1px solid #2c3a4e;background:#1c2635;color:#c3cddb;font:inherit;font-size:12px;line-height:1.5;
+.copy{border:1px solid var(--copyline);background:var(--copybg);color:var(--copyfg);font:inherit;font-size:12px;line-height:1.5;
       padding:2px 10px;border-radius:6px;cursor:pointer;flex:none;min-width:3.6em;text-align:center}
-.copy:hover{background:#25334a;color:#e6eaf2}
-/* 右上角主题切换 */
-.theme{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--line2)}
-.theme button{font:inherit;font-size:12px;line-height:1.5;padding:3px 11px;border:0;border-radius:999px;
-              background:none;color:var(--fg2);cursor:pointer}
-.theme button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.copy:hover{background:var(--copyhover);color:var(--cmdfg)}
 .tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:4px}
 .tab{border:0;background:none;font:inherit;font-size:13px;color:var(--fg2);padding:8px 0;margin-bottom:-1px;border-bottom:2px solid transparent;cursor:pointer}
 .tab.on{color:var(--fg);border-bottom-color:var(--ac)}
@@ -214,33 +263,21 @@ ol.steps>li::before{content:counter(s);grid-column:1;grid-row:1;color:var(--fg3)
 .tr code{color:var(--fg)}
 .tr:hover code{color:var(--ac)}
 .foot{color:var(--fg3);font-size:12px;margin-top:22px;text-align:center}
-@media (max-width:520px){.cmd{flex-wrap:wrap;gap:8px}.cmd code{white-space:normal;word-break:break-all;flex:1 1 100%;order:2}.copy{order:1;margin-left:auto}.theme button{padding:3px 9px}}
+@media (max-width:520px){.cmd{flex-wrap:wrap;gap:8px}.cmd code{white-space:normal;word-break:break-all;flex:1 1 100%;order:2}.copy{order:1;margin-left:auto}}
 </style>
-<script>
-/* 首屏绘制前就定好主题，避免刷新时白闪一下 */
-(function(){
-  var t='auto';
-  try{t=localStorage.getItem('kms-theme')||'auto'}catch(e){}
-  if(t!=='dark'&&t!=='light'){
-    t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
-  }
-  document.documentElement.setAttribute('data-t',t);
-})();
-</script>
+<script>(function(){try{var p=localStorage.getItem('kms-activator-theme')||'auto';
+var d=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
+document.documentElement.setAttribute('data-theme',p==='auto'?(d?'dark':'light'):p);}catch(e){}})();</script>
 </head>
 <body>
 <main>
 
-<header class="rowhead">
+<header class="top">
   <div>
     <h1>KMS Activator</h1>
     <p class="sub">局域网 KMS 激活服务 · vlmcsd</p>
   </div>
-  <div class="theme" role="group" aria-label="主题">
-    <button id="tAuto" onclick="setTheme('auto')">自动</button>
-    <button id="tLight" onclick="setTheme('light')">浅色</button>
-    <button id="tDark" onclick="setTheme('dark')">深色</button>
-  </div>
+  <button class="btn" id="themeBtn" type="button">🌗 自动</button>
 </header>
 
 <section class="panel">
@@ -319,6 +356,16 @@ ol.steps>li::before{content:counter(s);grid-column:1;grid-row:1;color:var(--fg3)
   </div>
 </section>
 
+<section class="panel">
+  <h2>HEU KMS 激活工具（可选）</h2>
+  <p class="hint">一键激活客户端，可直接在 Windows 上下载使用；本页上面的手动命令与它二选一即可。新系统建议用 v65.0.1，旧系统（如 Win7）可用 v23.1.0。</p>
+  <div class="rowhead" style="margin-top:.5rem">
+    <a class="btn pri" href="$CGI_BASE/api/download/heu65" download>下载 HEU KMS Activator v65.0.1.exe（推荐）</a>
+    <a class="btn" href="$CGI_BASE/api/download/heu23" download>下载 HEU KMS Activator v23.1.0.exe（兼容旧系统）</a>
+  </div>
+  <div class="note">该工具来自第三方（heu8.com），请自行核对来源。SHA256：<br>v65.0.1 <code>b5888345e288c6b592da0de6940e7acc74bf86e977da62831eb0ec2da00f1ecf</code><br>v23.1.0 <code>c46db98844ae7ffe999ba4d340559f3db37cae37bb4ea3b3ba5938ae4af23729</code>。</div>
+</section>
+
 <p class="foot">由 vlmcsd 提供 · 仅供本地网络技术研究学习使用，请支持正版</p>
 
 </main>
@@ -389,36 +436,24 @@ function tab(btn,name){
   for(var j=0;j<ids.length;j++)document.getElementById('tab-'+ids[j]).style.display=(ids[j]===name?'':'none');
 }
 
-/* ===== 主题切换（auto 跟随系统，选择记在本地） ===== */
-function isDark(t){
-  return t==='dark' || (t==='auto' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
-}
-function applyTheme(){
-  var t=curTheme();
-  document.documentElement.setAttribute('data-t', isDark(t)?'dark':'light');
-  var map={auto:'tAuto',light:'tLight',dark:'tDark'};
-  for(var k in map){
-    var b=document.getElementById(map[k]);
-    if(b) b.className=(k===t?'on':'');
-  }
-}
-function curTheme(){
-  var t='auto';
-  try{t=localStorage.getItem('kms-theme')||'auto'}catch(e){}
-  return (t==='light'||t==='dark')?t:'auto';
-}
-function setTheme(t){
-  try{localStorage.setItem('kms-theme',t)}catch(e){}
-  applyTheme();
-}
-if(window.matchMedia){
-  var mq=window.matchMedia('(prefers-color-scheme: dark)');
-  if(mq.addEventListener) mq.addEventListener('change',applyTheme);
-  else if(mq.addListener) mq.addListener(applyTheme);
-}
-applyTheme();
-
 check();
+var TKEY='kms-activator-theme';
+function tget(){try{return localStorage.getItem(TKEY)||'auto';}catch(e){return 'auto';}}
+function tset(v){try{localStorage.setItem(TKEY,v);}catch(e){}}
+function tdark(){return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);}
+function tpaint(){
+  var p=tget(), v=(p==='auto')?(tdark()?'dark':'light'):p;
+  var b=document.getElementById('themeBtn');
+  document.documentElement.setAttribute('data-theme',v);
+  if(b){b.textContent=(p==='auto'?'\u{1F317} 自动':(v==='dark'?'\u{1F319} 深色':'\u2600\uFE0F 浅色'));
+        b.title='主题模式：'+(p==='auto'?'自动跟随系统':(v==='dark'?'深色':'浅色'))+'，点击切换';}
+}
+(function(){
+  var b=document.getElementById('themeBtn');
+  if(b){b.onclick=function(){var p=tget();tset(p==='auto'?'light':(p==='light'?'dark':'auto'));tpaint();};}
+  tpaint();
+  try{if(window.matchMedia){matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){if(tget()==='auto')tpaint();});}}catch(e){}
+})();
 setInterval(function(){check(true);},8000);
 </script>
 </body>

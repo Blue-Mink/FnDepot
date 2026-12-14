@@ -115,7 +115,7 @@
     },
     "KmsActivator": {
       "display_name": "KMS Activator",
-      "desc": "基于 vlmcsd 的 KMS 激活服务，为局域网内 Windows / Windows Server / Office 提供批量 KMS 激活。默认监听标准端口 1688，客户端 slmgr /skms <NAS IP> 即可、无需带端口；以 root 启动仅用于绑定 1688，绑定后立即降权至应用用户运行，不做任何端口转发。Web 页面一键启停并与应用中心状态保持一致，内置 GVLK 密钥库与 Windows / Server / Office 分步激活指引，支持浅色·深色·跟随系统三种主题。仅支持 x86_64。",
+      "desc": "KMS 激活服务端（vlmcsd），局域网一键激活 Windows/Office，标准端口 1688；同包提供 HEU 激活客户端 v23.1.0（旧系统/Win7）与 v65.0.1（新系统）双版本下载，图标全槽位高清。",
       "platform": [
         "x86"
       ],
@@ -134,6 +134,17 @@
       "is_docker": false,
       "service_port": "1688",
       "releases": {
+        "1.1.16": {
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.16/KmsActivator-1.1.16-fnos-amd64.fpk",
+              "sha256": "bea7a1d9d302b649c50f63091dbcff9ae128c8ba281632e197b3f20e17bacfc7",
+              "size": 12427747
+            }
+          },
+          "changelog": "1.1.16：图标高清化固化（8 槽位统一 512 母版）；1.1.15：双版本 HEU 客户端托管（v23.1.0 + v65.0.1，页面两按钮两 SHA256）；1.1.14：修复移动端 SHA256 长串横向溢出。",
+          "updated_at": "2026-12-14T12:55:18Z"
+        },
         "1.1.10": {
           "packages": {
             "x86": {
@@ -156,7 +167,11 @@
           "changelog": "基于 vlmcsd 的 KMS 激活服务，为局域网内 Windows / Office / Windows Server 提供批量 KMS 激活服务。 ### 功能特点 - Web 管理界面，一键启动/停止 vlmcsd - 自动检测本机 IP，激活命令无需手动修改 - 内置 GVLK 密钥库（Windows 10/11 / Office 2013-2016 / Server 2016-2025）…",
           "updated_at": "2026-07-22T07:21:26Z"
         }
-      }
+      },
+      "version": "1.1.16",
+      "size": 12427747,
+      "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.16/KmsActivator-1.1.16-fnos-amd64.fpk",
+      "changelog": "1.1.16：图标高清化固化（8 槽位统一 512 母版）；1.1.15：双版本 HEU 客户端托管（v23.1.0 + v65.0.1，页面两按钮两 SHA256）；1.1.14：修复移动端 SHA256 长串横向溢出。"
     },
     "com.trek.app": {
       "display_name": "TREK",
