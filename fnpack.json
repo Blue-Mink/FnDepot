@@ -135,15 +135,15 @@
       "service_port": "1688",
       "releases": {
         "1.1.16": {
+          "updated_at": "2026-12-14T12:58:16+08:00",
+          "changelog": "KMS 激活服务端（vlmcsd，标准端口 1688）。\n\n- 1.1.16：图标高清化固化，8 个槽位统一 512 母版；\n- 1.1.15：同包托管 HEU 客户端 v23.1.0 与 v65.0.1 双版本（页面两个下载按钮，各带 SHA256）；\n- 1.1.14：修复移动端 SHA256 长串横向溢出。\n\n资产：FPK、`fpk.sha256` 与两个 HEU exe（供 Windows 客户端下载）。",
           "packages": {
             "x86": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/kms-activator-v1.1.16/KmsActivator-1.1.16-fnos-amd64.fpk",
               "sha256": "bea7a1d9d302b649c50f63091dbcff9ae128c8ba281632e197b3f20e17bacfc7",
               "size": 12427747
             }
-          },
-          "changelog": "1.1.16：图标高清化固化（8 槽位统一 512 母版）；1.1.15：双版本 HEU 客户端托管（v23.1.0 + v65.0.1，页面两按钮两 SHA256）；1.1.14：修复移动端 SHA256 长串横向溢出。",
-          "updated_at": "2026-12-14T12:55:18Z"
+          }
         },
         "1.1.10": {
           "packages": {
@@ -155,17 +155,6 @@
           },
           "changelog": "1.1.10：入口页新增主题切换（自动跟随系统 / 浅色 / 深色），点右上角按钮循环切换，选择记在浏览器本地，深色下命令块与提示条配色一并适配。1.1.9：开发者与发布者统一署名为 Blue-Mink。1.1.8：图标沿用上游原版样式并重绘高清化，64/128/256/512 各按目标尺寸重采样。1.1.7：新增「激活 Windows Server」板块，命令区改深色代码块。1.1.6：修状态轮…",
           "updated_at": "2026-09-15T17:53:52Z"
-        },
-        "1.0.0": {
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/v1.0.0/KmsActivator.fpk",
-              "sha256": "574b9ea75bac4c6235776db7bb0bd111faf5a4c51adf7c546e6c2f20f53c81b4",
-              "size": 110387
-            }
-          },
-          "changelog": "基于 vlmcsd 的 KMS 激活服务，为局域网内 Windows / Office / Windows Server 提供批量 KMS 激活服务。 ### 功能特点 - Web 管理界面，一键启动/停止 vlmcsd - 自动检测本机 IP，激活命令无需手动修改 - 内置 GVLK 密钥库（Windows 10/11 / Office 2013-2016 / Server 2016-2025）…",
-          "updated_at": "2026-07-22T07:21:26Z"
         }
       },
       "version": "1.1.16",
