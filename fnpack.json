@@ -541,9 +541,9 @@
     },
     "fndepot": {
       "display_name": "FnDepot",
-      "desc": "飞牛 fnOS 第三方应用商店 FnDepot 的官方客户端（作者 EWEDL）：应用浏览、下载、安装与管理，支持官方源与 FnDepot V1/V2 外部源、GitHub 加速代理、安装向导与依赖处理。0.8.48 官方仅发布 x86 增量热更，本包为基于该增量重打的完整 x86 安装件（单架构，非官方原始双架构包）；入口走飞牛统一网关 /app/fndepot（不占 TCP 端口）。",
+      "desc": "飞牛 fnOS 第三方应用商店 FnDepot 的官方客户端（作者 EWEDL）：应用浏览、下载、安装与管理，支持官方源与 FnDepot V1/V2 外部源、GitHub 加速代理、安装向导与依赖处理。0.8.48 为官方签名 platform=all 双架构完整安装包（amd64 + arm64，字节未改），入口走飞牛统一网关 /app/fndepot（不占 TCP 端口）。",
       "platform": [
-        "x86"
+        "all"
       ],
       "categories": [
         "系统工具"
@@ -562,12 +562,12 @@
       "releases": {
         "0.8.48": {
           "updated_at": "2026-12-17T00:00:00+08:00",
-          "changelog": "1、修复已知的界面遮挡问题；2、修复取消安装后无法再次安装的问题；3、修复依赖应用更新时依赖方处理异常问题；4、对 fpk 进行签名打包（0.8.48 官方仅发 x86 增量，本包为基于官方增量重打的完整 x86 安装件）。",
+          "changelog": "1、修复已知的界面遮挡问题；2、修复取消安装后无法再次安装的问题；3、修复依赖应用更新时依赖方处理异常问题；4、对 fpk 进行签名打包（官方 platform=all 双架构完整包，字节未改）。",
           "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.48/fndepot_v0.8.48_x86.fpk",
-              "sha256": "28319092df6655f94e97cf47bb3b16b82325fb44eab400e1654392c70d953906",
-              "size": 7042686
+            "all": {
+              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.48/fndepot_v0.8.48.fpk",
+              "sha256": "a53315d25e88d6c11d5dcb2c63501a13ead4867d9ce80f3c4218148d10c9672f",
+              "size": 12643420
             }
           }
         },
