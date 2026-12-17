@@ -294,13 +294,13 @@ Docker 镜像加速管理工具，支持多源镜像缓存、加速规则管理�
 
 ### 🛒 FnDepot
 
-飞牛 fnOS 第三方应用商店 FnDepot 的官方客户端（作者 EWEDL，也是本仓库索引规范的定义方）：应用浏览、下载、安装与管理，支持官方源与 FnDepot V1/V2 外部源、GitHub 加速代理，已适配 fnOS 1.2.05+ 安装包签名校验（未签名包确认后可装可更新）。0.8.48 为官方签名的 `platform=all` 双架构完整包（amd64 + arm64，字节未改），入口走飞牛统一网关 `/app/fndepot`。
+飞牛 fnOS 第三方应用商店 FnDepot 的官方客户端（作者 EWEDL，也是本仓库索引规范的定义方）：应用浏览、下载、安装与管理，支持官方源与 FnDepot V1/V2 外部源、GitHub 加速代理，已适配 fnOS 1.2.05+ 安装包签名校验（未签名包确认后可装可更新）。0.9.1 为 `platform=all` 双架构完整包（amd64 + arm64，载荷与官方 0.9.1 字节一致，fnOS 开发者证书签名），入口走飞牛统一网关 `/app/fndepot`。
 
 <br/>
 
 <div align="center">
 
-[![FnDepot](https://img.shields.io/badge/FnDepot-v0.8.48-green?style=flat-square)](https://github.com/Blue-Mink/FnDepot/releases/tag/fndepot-v0.8.48) [![Platform](https://img.shields.io/badge/Platform-all-blue?style=flat-square)](#)
+[![FnDepot](https://img.shields.io/badge/FnDepot-v0.9.1-green?style=flat-square)](https://github.com/Blue-Mink/FnDepot/releases/tag/fndepot-v0.9.1) [![Platform](https://img.shields.io/badge/Platform-all-blue?style=flat-square)](#)
 
 </div>
 
@@ -310,8 +310,8 @@ Docker 镜像加速管理工具，支持多源镜像缓存、加速规则管理�
 | :--- | :--- |
 | 👨‍💻 **原作者** | [EWEDL](https://club.fnnas.com/home.php?mod=space&uid=5411) |
 | 📁 **原项目** | [EWEDLCM/FnDepot](https://github.com/EWEDLCM/FnDepot) |
-| 📥 **安装方式** | 下载 [fndepot_v0.8.48.fpk](https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.48/fndepot_v0.8.48.fpk)（[sha256](https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.48/fndepot_v0.8.48.fpk.sha256)，amd64 + arm64 双架构）在 fnOS 应用中心手动安装 |
-| 🏷️ **版本** | v0.8.48（官方 platform=all 双架构完整包，字节未改） |
+| 📥 **安装方式** | 下载 [fndepot_v0.9.1.fpk](https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.9.1/fndepot_v0.9.1.fpk)（[sha256](https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.9.1/fndepot_v0.9.1.fpk.sha256)，amd64 + arm64 双架构）在 fnOS 应用中心手动安装 |
+| 🏷️ **版本** | v0.9.1（platform=all 双架构完整包，载荷与官方字节一致 + 开发者证书签名） |
 | 🌐 **入口** | 统一网关 `/app/fndepot`（应用以 unix socket 运行，不占 TCP 端口） |
 | 📖 **详细说明** | [fndepot/README.md](fndepot/README.md) |
 
