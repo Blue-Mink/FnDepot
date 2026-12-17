@@ -561,8 +561,8 @@
       "service_port": "",
       "releases": {
         "0.9.1": {
-          "updated_at": "2026-12-17T00:00:00+08:00",
-          "changelog": "【请求】跟进飞牛官方签名请求，适配新版 fnOS 的安装包签名校验；【依赖】优化依赖聚合逻辑，补全依赖方、被依赖方操作时的 toast 提示；【下载】增加装载中状态，增强交互感知；【界面】优化显示逻辑，避免遮挡。本次为 0.6.6 及以上版本推送热更新包。",
+          "updated_at": "2026-12-17T03:38:56+08:00",
+          "changelog": "FnDepot 客户端 0.9.1 —— 官方 platform=all 双架构完整包（amd64 + arm64）。\n\n载荷与官方 0.9.1 字节一致，使用 fnOS 开发者证书签名，可直接安装。\n\n0.9.1 更新：适配新版 fnOS 签名校验、优化依赖聚合提示、下载装载状态、界面遮挡修复。\n\n入口走飞牛统一网关 /app/fndepot（unix socket，不占 TCP 端口）。",
           "packages": {
             "all": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.9.1/fndepot_v0.9.1.fpk",
@@ -581,28 +581,6 @@
               "size": 12643420
             }
           }
-        },
-        "0.8.36": {
-          "updated_at": "2026-11-28T12:15:36+08:00",
-          "changelog": "【系统适配】\n- 适配 fnOS 1.2.05+ 的 FPK 签名校验：未签名第三方应用安装/更新会被官方以 10900 拒绝；现安装、更新与自更新都会先读包校验状态并弹风险确认，确认后自动带上官方要求的签名信息（老系统行为不变）。\n【安装与更新】\n- 修复更新第三方应用仍报 10900：提交前必重新读取校验状态，需要确认时必定先弹确认框；后端代建任务同样加签名闸门。\n- 修复「取消勾选『安装后启动』，装完仍被启动」：统一以确认页选择为准，后端代理不再硬编码 immediateStart。\n- 修复「本地安装包停在解析中且无法取消」：签名确认框提到最上层（z-140），两处静默卡死分支改为放行并交回可读错误；取消即关闭安装卡。\n【界面】\n- 顶栏 60px、控件 38px、分页留白 18px（移动端 14px）；首页宽屏铺满、分类「宽屏 1 行 / 窄屏 3 行」；工具条收至 48px；移除左下角无法关闭的进度浮层。\n【其他】\n- 官方直连失败不再丢错误码；补全第三方依赖许可清单。",
-          "packages": {
-            "all": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.36/fndepot_v0.8.36.fpk",
-              "sha256": "b4704b8ade8ddc442435f61504dd03f9c8e4c28cb3b36d9e84edfa379e06c2c9",
-              "size": 12278030
-            }
-          }
-        },
-        "0.8.2": {
-          "packages": {
-            "all": {
-              "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.2/fndepot_v0.8.2.fpk",
-              "sha256": "b8040b14efc86bbe9261e3404ca5ae48826eaf9e9280a873e7233c70b12085ee",
-              "size": 10635754
-            }
-          },
-          "changelog": "0.8.2: 官方原版升级（设备提取、未重打包、字节未改，单包双架构）。",
-          "updated_at": "2026-11-13T05:16:36Z"
         }
       }
     },
