@@ -541,7 +541,7 @@
     },
     "fndepot": {
       "display_name": "FnDepot",
-      "desc": "飞牛 fnOS 第三方应用商店 FnDepot 的官方客户端（作者 EWEDL）：应用浏览、下载、安装与管理，支持官方源与 FnDepot V1/V2 外部源、GitHub 加速代理、安装向导与依赖处理。0.9.1 为 platform=all 双架构完整安装包（amd64 + arm64，载荷与官方 0.9.1 字节一致，使用 fnOS 开发者证书签名），入口走飞牛统一网关 /app/fndepot（不占 TCP 端口）。",
+      "desc": "飞牛 fnOS 第三方应用商店 FnDepot 的官方客户端（作者 EWEDL）：应用浏览、下载、安装与管理，支持官方源与 FnDepot V1/V2 外部源、GitHub 加速代理、安装向导与依赖处理。",
       "platform": [
         "all"
       ],
@@ -562,7 +562,7 @@
       "releases": {
         "0.9.1": {
           "updated_at": "2026-12-17T03:38:56+08:00",
-          "changelog": "FnDepot 客户端 0.9.1 —— 官方 platform=all 双架构完整包（amd64 + arm64）。\n\n载荷与官方 0.9.1 字节一致，使用 fnOS 开发者证书签名，可直接安装。\n\n0.9.1 更新：适配新版 fnOS 签名校验、优化依赖聚合提示、下载装载状态、界面遮挡修复。\n\n入口走飞牛统一网关 /app/fndepot（unix socket，不占 TCP 端口）。",
+          "changelog": "- 签名：跟进官方签名请求，适配新版 fnOS 安装包校验\n- 依赖：优化依赖聚合，补全依赖方与被依赖方操作提示\n- 下载：新增装载中状态，交互反馈更清晰\n- 界面：优化显示逻辑，避免内容遮挡",
           "packages": {
             "all": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.9.1/fndepot_v0.9.1.fpk",
@@ -573,7 +573,7 @@
         },
         "0.8.48": {
           "updated_at": "2026-12-17T00:00:00+08:00",
-          "changelog": "1、修复已知的界面遮挡问题；2、修复取消安装后无法再次安装的问题；3、修复依赖应用更新时依赖方处理异常问题；4、对 fpk 进行签名打包（官方 platform=all 双架构完整包，字节未改）。",
+          "changelog": "- 界面：修复已知的内容遮挡问题\n- 安装：修复取消后无法再次安装\n- 依赖：修复依赖应用更新时依赖方处理异常\n- 签名：FPK 改用官方双架构签名包（platform=all，字节未改）",
           "packages": {
             "all": {
               "download_url": "https://github.com/Blue-Mink/FnDepot/releases/download/fndepot-v0.8.48/fndepot_v0.8.48.fpk",
