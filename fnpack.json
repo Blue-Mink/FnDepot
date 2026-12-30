@@ -773,6 +773,24 @@
       "is_docker": false,
       "service_port": "38108",
       "releases": {
+        "0.2.79": {
+          "updated_at": "2026-12-30T23:17:26+08:00",
+          "changelog": "- 更新预检：先比对版本与摘要，已是最新时不再下载整包\n- 候选筛选：按当前文件名族精确匹配，避免前缀相同的应用互相误判，上游改名仍可发现新版\n- 下载预算：去掉 11 路镜像整包竞速，改为轻量探测后单候选回退；同轮按 URL/摘要去重并缓存失败，1 GiB 预算按实际读取字节记账\n- 版本判定：修复中间版本号文件名导致跨版本漏判，以及跳过候选后仍回传更高 latest 的问题",
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.79/moo-mate_0.2.79_x86.fpk",
+              "sha256": "acba45207ecfde3b3886115259cc80cf47a0f35d316dcef195abe0b6f45bbb2f",
+              "size": 4117763,
+              "size_mb": 3.93
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.79/moo-mate_0.2.79_arm.fpk",
+              "sha256": "37457ebc2994b773eb730ccd10d75cdc4b5696e0a0e65dc2b99058c6484408e7",
+              "size": 3730869,
+              "size_mb": 3.56
+            }
+          }
+        },
         "0.2.78": {
           "updated_at": "2026-12-30T15:23:22+08:00",
           "changelog": "## 0.2.78\n- 默认应用清单与更新日志新增云端只读回退：GitHub raw / jsDelivr 不可用时自动切换，自定义地址不受影响",
@@ -788,24 +806,6 @@
               "sha256": "4845d29c8091b4d08ede2af25d2e80c8c1f04a753087ccb98f19a9a6dc9f42bd",
               "size": 3720685,
               "size_mb": 3.55
-            }
-          }
-        },
-        "0.2.77": {
-          "updated_at": "2026-12-10T14:48:06+08:00",
-          "changelog": "- 简介文案：统一为「本机托管、一键加源，无需上传 GitHub」，卡片、桌面与包内描述三处一致\n- 默认应用清单：同步上游并新增若干条目，内置版本全部跟到最新\n- README：自托管地址统一转义；上游拉取失败改为短时负缓存，不再反复回源",
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.77/moo-mate_0.2.77_x86.fpk",
-              "sha256": "cbaa0b8ee04b0072ecdc6f294f58708bafc816de74210c9f9a10996110b42678",
-              "size": 4084767,
-              "size_mb": 3.9
-            },
-            "arm": {
-              "download_url": "https://github.com/Blue-Mink/moo/releases/download/mate-v0.2.77/moo-mate_0.2.77_arm.fpk",
-              "sha256": "1cd5319c1e1c2faa7fb2289bcce9bb8e5c3f03e1ffd3cec93200ca427e07773f",
-              "size": 3699368,
-              "size_mb": 3.53
             }
           }
         }
