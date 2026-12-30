@@ -17,6 +17,8 @@
 
 <p align="center">
   <a href="https://github.com/Blue-Mink/moo/releases/latest">下载 FPK</a> ·
+  <a href="https://moo.285098.xyz">Moo 官网</a> ·
+  <a href="https://dev.285098.xyz">云函数状态页</a> ·
   <a href="https://github.com/Blue-Mink/moo/blob/main/%E5%BA%94%E7%94%A8%E4%BB%8B%E7%BB%8D.md">应用介绍（图文）</a> ·
   <a href="https://github.com/Blue-Mink/moo/releases">更新日志</a> ·
   <a href="https://github.com/conversun/fnos-apps">fnos-apps（上游）</a> ·
@@ -40,7 +42,7 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/Blue-Mink/moo/main/docs/readme-pc-home.png" width="100%" alt="桌面端主页"/><br/>
   <b>桌面端 · 主页</b><br/>
-  13 个领域分类 chip · 应用网格 · 批量操作与拖拽排序
+  18 个领域分类 chip · 应用网格 · 批量操作与拖拽排序
 </p>
 
 <table>
@@ -85,7 +87,7 @@
 | 能力 | 说明 |
 | --- | --- |
 | 三源同步 | 飞牛官方应用中心 · FnDepot（V1/V2）· fnos-apps；内置官方精选源清单（一键同步官源清单 / 清理旧清单 / 恢复），去重 / 重命名 / 拖拽排序 |
-| 智能归类 | 13 个领域分类：精选表优先 → 标签映射 → 关键词兜底，官方口径对齐 |
+| 智能归类 | 18 个领域分类：精选表优先 → 标签映射 → 关键词兜底，官方口径对齐 |
 | 通知体系 | 30+ 事件 × 7 外部渠道，内容三档 × 形式按渠道可选；应用内通知恒开、永不漏记 |
 | GitHub 加速 | 多镜像测速自动优选，自更新 / FPK 下载 / 源同步全链路走加速；全挂告警 + 恢复通知 |
 | 应用内自更新 | 平台升级通道就地更新，`@appdata` 数据保留；版本号红点 + 确认框 |
@@ -145,7 +147,7 @@
 flowchart LR
     A["应用中心安装 FPK"] --> B["wizard 选 Web 端口<br/>默认 38100"]
     B --> C["moo-server 仅监听回环<br/>唯一入口：面板网关 /app/moo/"]
-    C --> D["三源同步 + 内置官源清单<br/>13 类智能归类"]
+    C --> D["三源同步 + 内置官源清单<br/>18 类智能归类"]
     D --> E["更新监测 + GitHub 加速<br/>镜像测速自动优选"]
     E --> F["30+ 事件 × 7 渠道<br/>内容三档推送"]
 ```
@@ -200,7 +202,7 @@ go test ./...     # 单元测试
 | [应用介绍（图文）](https://github.com/Blue-Mink/moo/blob/main/%E5%BA%94%E7%94%A8%E4%BB%8B%E7%BB%8D.md) | 面向用户的完整图文手册：逐页功能讲解（Dock 五键 / 七 tab 设置 / 详情 / 向导）+ moo.json 源协议 + FAQ，全部截图为应用内真实界面 | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-doc-intro.zip) |
 | [社区应用规范](https://github.com/Blue-Mink/moo/blob/main/docs/COMMUNITY-APP-STANDARDS.md) | 收录底线与红线清单（P1~P12）、权限与隐私、内容与言论要求、上架门槛、下架与申诉流程；争议案件按此处置 | [md](https://github.com/Blue-Mink/moo/blob/main/docs/COMMUNITY-APP-STANDARDS.md) |
 | [API 文档](https://github.com/Blue-Mink/moo/blob/main/docs/API.md) | 全部 HTTP 端点、请求/响应字段、SSE 事件、鉴权与错误码 | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-doc-api.zip) |
-| [应用源协议](https://github.com/Blue-Mink/moo/blob/main/docs/Moo%E5%BA%94%E7%94%A8%E6%BA%90%E5%8D%8F%E8%AE%AE.md) | `moo.json` 完整规范：字段全表、13 项固定分类、多版本与 `packages`、版本比较规则、7 份带注释示例、FAQ | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-doc-protocol.zip) |
+| [应用源协议](https://github.com/Blue-Mink/moo/blob/main/docs/Moo%E5%BA%94%E7%94%A8%E6%BA%90%E5%8D%8F%E8%AE%AE.md) | `moo.json` 完整规范：字段全表、18 项固定分类、多版本与 `packages`、版本比较规则、7 份带注释示例、FAQ | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-doc-protocol.zip) |
 | [邀请新源工具](https://github.com/Blue-Mink/moo/blob/main/tools/moo_invite.py) | 邀请上游作者把项目做成 Moo 应用源：`--repo OWNER/REPO` 一条命令搞定——自动读 Release 与包内 `manifest`（appname / 版本 / 架构 / sha256 / 字节数 / 图标 / README 全部自动），产出可直接提交的 `moo.json`、**一键新建预填链接**（新建时作者点开 → Commit 即完成，无需 fork/PR；已有 `moo.json` 则只补版本节点）、邀请 issue 正文与一键开 issue 脚本；Release 不在 GitHub 时用 `--fpk-url` 手工模式 | — |
 | [仓库手册 AGENTS.md](https://github.com/Blue-Mink/moo/blob/main/docs/AGENTS.md) | 面向在仓库内工作的 Agent 与维护者：项目速览与目录地图、构建与提交前本地门、部署到 fnOS 的四铁律与回滚、发布顺序、脱敏硬规则、反复踩过的坑 | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-doc-agents.zip) |
 | [使用与诊断技能](https://github.com/Blue-Mink/moo/tree/main/skills/moo) | Agent Skill：四平面核心模型、完整 API 镜像、安装与热替换、安全规则、排障 | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-skill-usage.zip) |
@@ -210,11 +212,11 @@ go test ./...     # 单元测试
 
 > 其余三项随本仓库分发（见 [`skills/`](https://github.com/Blue-Mink/moo/tree/main/skills)），「下载」列为对应资源的单独压缩包（保持原目录结构）。
 
-📦 **[下载「文档与技能」压缩包](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-docs-skills.zip)**（约 140 KB）——内容严格对应 Moo 关于页「文档和技能」卡片：`README.md`、`应用介绍.md`、`docs/API.md` 与两个 Agent Skill（`skills/moo`、`skills/moo-app-security-audit`），解压后把 `skills/` 下的目录放进工作区即可被 Agent 识别；配图不打包，见仓库 [`docs/`](https://github.com/Blue-Mink/moo/tree/main/docs)。开发者向的构建 / 发布 / 索引维护材料另见 **[开发者文档压缩包](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-devdocs.zip)**。
+📦 **[下载「文档与技能」压缩包](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-docs-skills.zip)**（约 175 KB）——内容严格对应 Moo 关于页「文档和技能」卡片：`README.md`、`应用介绍.md`、`docs/API.md` 与两个 Agent Skill（`skills/moo`、`skills/moo-app-security-audit`），解压后把 `skills/` 下的目录放进工作区即可被 Agent 识别；配图不打包，见仓库 [`docs/`](https://github.com/Blue-Mink/moo/tree/main/docs)。开发者向的构建 / 发布 / 索引维护材料另见 **[开发者文档压缩包](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-devdocs.zip)**。
 
 ## 开发者须知
 
-想把项目做成 fnOS 应用（FPK）并上架：先读 **[社区应用规范](https://github.com/Blue-Mink/moo/blob/main/docs/COMMUNITY-APP-STANDARDS.md)**（收录门槛、红线与处置流程），再构建与本地验证，再发布到 Moo / FnDepot，最后用脚本让 `moo.json` 跟着每次发版自动更新。
+想把项目做成 fnOS 应用（FPK）并上架：先读 **[社区应用规范](https://github.com/Blue-Mink/moo/blob/main/docs/COMMUNITY-APP-STANDARDS.md)**（收录门槛、红线与处置流程），再构建与本地验证，然后发布到 Moo / FnDepot，最后用脚本让 `moo.json` 跟着每次发版自动更新。
 
 | 资源 | 说明 | 下载 |
 |---|---|---|
@@ -222,7 +224,7 @@ go test ./...     # 单元测试
 | [构建并发布到 Moo 技能](https://github.com/Blue-Mink/moo/tree/main/skills/fpk-build-to-moo) | Agent Skill：**从构建 FPK 到发布 Moo 的全流程**——构建与本地验证 → 写 `moo.json` → 放仓库（匿名可达）→ 搜索框自测 → 添加为源与详情页验收 → 版本迭代与发布脱敏 | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-skill-build-export.zip) |
 | [发布到 FnDepot 技能](https://github.com/Blue-Mink/fpk-build-to-fndepot-skill) | Agent Skill：FnDepot V2 协议与上架流程 | [main.zip](https://github.com/Blue-Mink/fpk-build-to-fndepot-skill/archive/refs/heads/main.zip) |
 | [索引维护脚本](https://github.com/Blue-Mink/moo/blob/main/tools/update_moo_json.py) | 已有 `moo.json` 的仓库只更新一个应用：读包内 manifest 自动算 sha256 与字节、按 Release 约定拼直链、加/更新 `releases` 节点（默认只留最近 2 版，`--keep 0` 全留），**其余应用逐字节不变**；`--check` 供 CI 复算；默认拒绝把索引写回更旧版本（要补录旧版才加 `--allow-downgrade`）；`--sync-meta` 可选按 manifest 同步显示名 / 简介 / 许可证等字段。附 [维护指南](https://github.com/Blue-Mink/moo/blob/main/templates/MOO_JSON_MAINTENANCE.md) 与 [发版自动更新工作流](https://github.com/Blue-Mink/moo/blob/main/templates/moo-autoupdate.yml)（预发布不进索引、下载后与 `asset.digest` 逐包对账） | — |
-| [开发者文档下载包](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-devdocs.zip) | 本节的离线合集：FPK 构建技能、发布到 Moo 技能、索引维护说明与脚本、自动跟版工作流模板（约 330 KB） | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-devdocs.zip) |
+| [开发者文档下载包](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-devdocs.zip) | 本节的离线合集：FPK 构建技能、发布到 Moo 技能、索引维护说明与脚本、自动跟版工作流模板（约 352 KB） | [zip](https://github.com/Blue-Mink/moo/raw/main/downloads/moo-devdocs.zip) |
 
 > `fn-fpk-builder` / `fpk-build-to-fndepot` 为独立仓库的技能，克隆到工作区的 `skills/` 目录即可被 Agent 识别（「下载」列为 GitHub 自动归档）；`skills/fpk-build-to-moo` 随本仓库分发。
 
@@ -234,7 +236,7 @@ Moo 的伴侣工具：粘贴第三方 GitHub 仓库链接，自动发现其中�
 
 - **Moo 商店**：Moo 里添加源 `https://raw.githubusercontent.com/Blue-Mink/moo/main/moo.json`，搜「Moo Mate」安装
 - **FnDepot 源**：添加源 `https://raw.githubusercontent.com/Blue-Mink/FnDepot/main/fnpack.json`，在列表中找到 Moo Mate
-- **手动**：下载 `moo-mate_0.2.77_x86.fpk`（或 `_arm.fpk`），校验同名 `.sha256` 后在应用中心手动安装
+- **手动**：下载 `moo-mate_0.2.78_x86.fpk`（或 `_arm.fpk`），校验同名 `.sha256` 后在应用中心手动安装
 
 用法三步：粘贴仓库链接 → 确认发现的应用并生成索引 → 一键加源到本机 Moo。
 
