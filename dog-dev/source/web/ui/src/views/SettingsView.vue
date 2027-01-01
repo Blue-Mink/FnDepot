@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useMessage, useDialog } from 'naive-ui'
 import { api } from '../api'
 import { appURL } from '../base'
+import AppAccelCard from '../components/AppAccelCard.vue'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -21,7 +22,8 @@ const certClients = ref([])
 const proxy = reactive({ listen: '', connect_timeout_ms: 8000, read_timeout_ms: 30000, failover_threshold: 3, cooldown_seconds: 300 })
 const auto = reactive({ probe_interval_minutes: 30, mirror_monitor_minutes: 5, direct_better_ratio: 1.5 })
 const certForm = reactive({ pem: '', key: '' })
-const busy = reactive({ proxy: false, auto: false, regen: false, import: false })
+const sniForm = reactive({ enabled: false, host: 'www.baidu.com', verifyHost: false })
+const busy = reactive({ proxy: false, auto: false, regen: false, import: false, sni: false })
 
 // 只提示「被拒过且还没成功」的设备；一旦握手成功会自动从提示里消失。
 const untrustedClients = computed(() =>
@@ -47,6 +49,10 @@ async function load() {
       auto.probe_interval_minutes = (c.auto && c.auto.probe_interval_minutes) || 30
       auto.mirror_monitor_minutes = (c.auto && c.auto.mirror_monitor_minutes) || 5
       auto.direct_better_ratio = (c.auto && c.auto.direct_better_ratio) || 1.5
+      const fs = c.fake_sni || {}
+      sniForm.enabled = !!fs.enabled
+      sniForm.host = fs.sni || 'www.baidu.com'
+      sniForm.verifyHost = !!fs.verify_host
     }
   } catch { /* 401 由 App 处理 */ }
 }
@@ -107,6 +113,29 @@ async function saveAuto() {
   finally { busy.auto = false }
 }
 
+
+async function saveSNI() {
+  if (busy.sni || !cfg.value) return
+  busy.sni = true
+  try {
+    await api('/api/config', {
+      method: 'PUT',
+      body: {
+        mode: cfg.value.mode, proxy: cfg.value.proxy, auto: cfg.value.auto,
+        hosts: cfg.value.hosts, system_proxy: cfg.value.system_proxy,
+        fake_sni: {
+          enabled: !!sniForm.enabled,
+          sni: (sniForm.host || '').trim(),
+          verify_host: !!sniForm.verifyHost,
+          exclude: (cfg.value.fake_sni && cfg.value.fake_sni.exclude) || [],
+        },
+      },
+    })
+    message.success('已保存，下一次访问 GitHub 即生效')
+    await load()
+  } catch (e) { message.error(e.message) }
+  finally { busy.sni = false }
+}
 
 async function setWatchdog(enabled) {
   try {
@@ -211,6 +240,28 @@ async function importCert() {
     </section>
 
     <section class="card">
+      <div class="card-head"><h2>TLS SNI 伪装（实验性）</h2></div>
+      <div class="card-body">
+        <p class="notice warn">
+          仅对受管 GitHub 域名生效。开启后握手时对外显示伪装域名，证书仍按真实域名校验（除非勾选下方高风险项）。
+          用于应对网络对 github.com 的 SNI 阻断；默认关闭，普通用户无需开启。
+        </p>
+        <label class="field"><span>伪装域名（SNI）</span>
+          <input v-model="sniForm.host" placeholder="www.baidu.com" />
+          <small>留空表示不发送 SNI 扩展</small>
+        </label>
+        <label class="check"><input type="checkbox" v-model="sniForm.enabled" /> 启用 SNI 伪装</label>
+        <label class="check"><input type="checkbox" v-model="sniForm.verifyHost" /> 按伪装域名校验证书（高风险）</label>
+        <p v-if="sniForm.verifyHost" class="notice warn">
+          风险：证书也按伪装域名校验，安全性显著降低，仅当对端确实使用伪装域名证书时可用。
+        </p>
+        <button class="btn primary" :disabled="busy.sni" @click="saveSNI">{{ busy.sni ? '保存中…' : '保存' }}</button>
+      </div>
+    </section>
+
+    <AppAccelCard />
+
+    <section class="card">
       <div class="card-head">
         <h2>HTTPS 证书</h2>
         <span class="muted small cert-brief">{{ certBrief }}</span>
@@ -247,5 +298,6 @@ async function importCert() {
 @media (max-width: 560px) { .field-2col { grid-template-columns: 1fr; } }
 .cert-brief { font-family: ui-monospace, Menlo, monospace; max-width: 55%; word-break: break-all; }
 .row { display: flex; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .loading { text-align: center; color: var(--fg2); padding: 40px 0; }
 </style>

@@ -96,6 +96,10 @@ type ProxyConfig struct {
 	FailoverThreshold int `yaml:"failover_threshold" json:"failover_threshold"`
 	// CooldownSeconds 是被摘除源的冷却时长。
 	CooldownSeconds int `yaml:"cooldown_seconds" json:"cooldown_seconds"`
+	// AbortHosts 是"快速失败"主机清单（借鉴 dev-sidecar 的 abort 动作）。
+	// 命中的主机不再尝试任何镜像/直连，直接返回 problem+json，省带宽省时间。
+	// 支持精确 host 与 "*.suffix" 通配；默认空（不改变现有行为）。
+	AbortHosts []string `yaml:"abort_hosts" json:"abort_hosts"`
 }
 
 // HostsConfig 控制 DNS 优选与 hosts 注入。
@@ -142,7 +146,7 @@ type ServerConfig struct {
 	// Username 是控制台登录用户名。
 	Username string `yaml:"username" json:"username"`
 	// Password 是控制台登录密码，默认 admin123，登录后可在控制台修改。
-	Password string `yaml:"password" json:"password"`
+	Password string `yaml:"password" json:"-"`
 	// SessionTTLHours 是登录会话有效期小时数。
 	SessionTTLHours int `yaml:"session_ttl_hours" json:"session_ttl_hours"`
 	// AuthEnabled 控制控制台是否要求登录。
@@ -207,6 +211,29 @@ type ExternalConfig struct {
 	Host string `yaml:"host" json:"host"`
 }
 
+// FakeSNIConfig 控制出站 TLS 的 SNI 伪装（opt-in，默认关闭）。
+//
+// 背景：GitHub 的 IPv4 443 在部分网络是 IP 层黑洞，且 SNI 关键字会被阻断，
+// 导致 hosts 优选无效。dev-sidecar 的做法是用国内可达域名（如 www.baidu.com）
+// 作为 ClientHello 的 SNI 敲门，但证书仍按真实域名校验。
+//
+// 安全语义（重要）：
+//   - Enabled=false（默认）：出站行为完全不变。
+//   - Enabled=true, VerifyHost=false：SNI 写 SNI 值，证书按【真实域名】校验，
+//     这是默认推荐的安全模式（SNI 与证书校验分离）。
+//   - Enabled=true, VerifyHost=true：SNI 写 SNI 值，证书也按【伪装域名】校验，
+//     仅当对端真的用伪装域名证书应答时才可用，会显著降低安全性，UI 须告警。
+//   - SNI=""：显式不发送 SNI 扩展。
+type FakeSNIConfig struct {
+	Enabled    bool     `yaml:"enabled" json:"enabled"`
+	SNI        string   `yaml:"sni" json:"sni"`
+	VerifyHost bool     `yaml:"verify_host" json:"verify_host"`
+	Exclude    []string `yaml:"exclude" json:"exclude"`
+
+	// sniMissing 由 detectExplicitFields 标记：YAML 里 fake_sni 段存在但未写 sni 键。
+	sniMissing bool `yaml:"-" json:"-"`
+}
+
 // SystemProxyConfig 控制是否在飞牛 NAS 系统层注入 HTTP 代理环境变量。
 //
 // 开启时往 /etc/profile.d/ghpp-proxy.sh 写入 http_proxy / https_proxy 指向
@@ -224,6 +251,24 @@ type SystemProxyConfig struct {
 	EnabledSet bool `yaml:"enabled_set,omitempty" json:"-"`
 }
 
+// AppAccelConfig 控制「按应用加速」（透明代理 + iptables UID 分流）。
+//
+// 默认关闭： gek subtree 里的任何 iptables 操作、透明监听都不会在 enabled=false 时发生，
+// 保证升级/默认安装对现网零影响。开启后仅对 SelectedApps 中的应用 UID 生效，
+// 且只劫持 GitHub 系域名（在监听器里按 SNI 判定），其余流量原样透传。
+type AppAccelConfig struct {
+	// Enabled 是总开关。false 时不建链、不装规则、不启透明监听。
+	Enabled bool `yaml:"enabled" json:"enabled"`
+	// SelectedApps 是被勾选的应用名（appcenter app name）列表。
+	SelectedApps []string `yaml:"selected_apps" json:"selected_apps"`
+	// CAFallback 为 true 时，CA 未信任/签发失败的应用走纯隧道透传（可用但不加速），
+	// 绝不因为证书问题把应用网络掐断。默认 true。
+	CAFallback bool `yaml:"ca_fallback" json:"ca_fallback"`
+	// TransparentPort 是透明 HTTPS 监听端口，iptables REDIRECT 的目标。
+	// 留空时默认 37712。
+	TransparentPort string `yaml:"transparent_port" json:"transparent_port"`
+}
+
 // kspeederAppDownloadURL 是 kspeeder 应用未安装时控制台给出的下载地址。
 //
 // 指向「已发布」的最新版本，且必须与 km.RecommendedEngineMin 对得上：
@@ -234,8 +279,24 @@ const kspeederAppDownloadURL = "https://github.com/Blue-Mink/FnDepot/releases/do
 // 配置文件里命中这些值说明用户从未自定义过，升级时直接跟进到最新发布版；
 // 其它（用户自己填的）地址一律不动。
 var legacyKSpeederDownloadURLs = map[string]bool{
-	"https://github.com/Blue-Mink/FnDepot/releases/download/v0.8.0/kspeeder-0.8.0-fnos-amd64.fpk": true,
+	"https://github.com/Blue-Mink/FnDepot/releases/download/v0.8.0/kspeeder-0.8.0-fnos-amd64.fpk":   true,
 	"https://github.com/Blue-Mink/FnDepot/releases/download/v0.7.17/kspeeder-0.7.17-fnos-amd64.fpk": true,
+}
+
+// IsDefaultKSpeederDownloadURL 报告 u 是否为应用内置的默认/历史下载地址。
+// 控制台据此区分「用户自定义地址」（原样使用）与「内置默认值」——
+// 后者会在请求时动态解析远端清单取最新版，不再写死版本。
+// KSpeederDefaultDownloadURL 返回应用内置的 kspeeder 下载地址（最后兜底）。
+func KSpeederDefaultDownloadURL() string { return kspeederAppDownloadURL }
+
+func IsDefaultKSpeederDownloadURL(u string) bool {
+	if u == kspeederAppDownloadURL || legacyKSpeederDownloadURLs[u] {
+		return true
+	}
+	// normalize 之前的老配置可能仍是任一 FnDepot 历史发布版本；
+	// 只要形如 FnDepot 的 kspeeder 发布包，就视为内置默认。
+	return strings.Contains(u, "/FnDepot/releases/download/") &&
+		strings.Contains(u, "kspeeder-") && strings.HasSuffix(u, ".fpk")
 }
 
 // KSpeederConfig 描述本机 kspeeder 依赖应用的接入点。
@@ -270,6 +331,8 @@ type Config struct {
 	Watchdog    WatchdogConfig    `yaml:"watchdog" json:"watchdog"`
 	External    ExternalConfig    `yaml:"external" json:"external"`
 	SystemProxy SystemProxyConfig `yaml:"system_proxy" json:"system_proxy"`
+	AppAccel    AppAccelConfig    `yaml:"app_accel" json:"app_accel"`
+	FakeSNI     FakeSNIConfig     `yaml:"fake_sni" json:"fake_sni"`
 	Mirrors     []Mirror          `yaml:"mirrors" json:"mirrors"`
 
 	// BuiltinRev 记录出厂源清单已合并到的修订号。
@@ -350,6 +413,18 @@ func Default() *Config {
 		Watchdog: WatchdogConfig{
 			// 默认开启：进程异常退出时看门狗自动拉起，保证加速服务常驻。
 			AutoRestart: true,
+		},
+		// 按应用加速默认关闭：不建 iptables 链、不启透明监听，现网零影响。
+		AppAccel: AppAccelConfig{
+			CAFallback:      true,
+			TransparentPort: "37712",
+		},
+		// FakeSNI 默认关闭：SNI 伪装属于 opt-in 增强，仅在受管 GitHub 域名生效。
+		// 默认 SNI 取国内可达域名；VerifyHost 默认 false（按真实域名校验证书）。
+		FakeSNI: FakeSNIConfig{
+			Enabled:    false,
+			SNI:        "www.baidu.com",
+			VerifyHost: false,
 		},
 		Mirrors: BuiltinMirrors(),
 	}
@@ -520,6 +595,11 @@ func detectExplicitFields(data []byte, cfg *Config) error {
 			cfg.SystemProxy.EnabledSet = true
 		}
 	}
+	if fs, ok := raw["fake_sni"].(map[string]any); ok {
+		if _, exists := fs["sni"]; !exists {
+			cfg.FakeSNI.sniMissing = true
+		}
+	}
 	return nil
 }
 
@@ -604,6 +684,12 @@ func (c *Config) normalize() {
 		// 密码不随机生成：随机值不看配置文件就无从得知，对 NAS 局域网
 		// 场景徒增困扰。统一回退到固定默认密码，登录后可在控制台修改。
 		c.Server.Password = "admin123"
+	}
+	// SNI 伪装：用户只写 enabled:true 时 SNI 会为零值，补回默认敲门域名。
+	// 注意：SNI 故意留空是合法意图（显式不发送 SNI），故这里不用 "" 判定，
+	// 而是用 "显式写入过 fake_sni 段" 与否——detectExplicitFields 会设置标记。
+	if c.FakeSNI.Enabled && c.FakeSNI.sniMissing {
+		c.FakeSNI.SNI = "www.baidu.com"
 	}
 	if c.Docker.MonitorMinutes < 0 {
 		c.Docker.MonitorMinutes = 0

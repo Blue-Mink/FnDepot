@@ -26,6 +26,42 @@ import (
 	"github.com/ghpp/ghpp/internal/config"
 )
 
+// FaultKind 表示一次请求失败的类别，用于区分"源的硬故障"与"非源责任的软故障"。
+//
+// 硬故障（connect/timeout_ttf/http_5xx/tls_verify）计入 failStreak，
+// 累积到阈值后源进入冷却；软故障（client_abort/wrong_content）只扣分，
+// 不进熔断计数——它们通常是客户端取消或内容形态不匹配，不是源坏了。
+type FaultKind string
+
+const (
+	FaultConnect      FaultKind = "connect"
+	FaultTimeoutTTF   FaultKind = "timeout_ttf"
+	FaultHTTP5xx      FaultKind = "http_5xx"
+	FaultTLSVerify    FaultKind = "tls_verify"
+	FaultClientAbort  FaultKind = "client_abort"
+	FaultWrongContent FaultKind = "wrong_content"
+	FaultUnknown      FaultKind = "unknown"
+)
+
+// hard 判断该故障是否属于源的硬故障（应计入熔断）。
+func (k FaultKind) hard() bool {
+	switch k {
+	case FaultConnect, FaultTimeoutTTF, FaultHTTP5xx, FaultTLSVerify:
+		return true
+	}
+	return false
+}
+
+// RejectCode 描述某个源为何未被选中，供诊断输出解释选路。
+// 空串表示"参与竞争"（可能最终没被随机选中，但资格正常）。
+type RejectCode string
+
+const (
+	RejectDisabled    RejectCode = "disabled"          // 源被显式停用
+	RejectUnsupported RejectCode = "scene_unsupported" // 源形态不支持该场景
+	RejectCooldown    RejectCode = "cooldown"          // 连续失败后被临时冷却
+)
+
 // Result 是一次单源测速的原始结果。
 type Result struct {
 	// MirrorID 是被测源的标识。
@@ -51,16 +87,16 @@ type Result struct {
 
 // stat 保存单个源的运行期统计与得分。
 type stat struct {
-	id       string
-	score    float64   // 综合得分，0 表示尚无有效数据
-	latency  float64   // 平滑后的延迟毫秒
-	through  float64   // 平滑后的吞吐 KB/s
-	okCount  int64     // 累计成功次数
-	badCount int64     // 累计失败次数
-	failStreak int     // 当前连续失败次数
-	cooldown time.Time // 冷却截止时刻
-	updated  time.Time
-	lastErr  string
+	id         string
+	score      float64   // 综合得分，0 表示尚无有效数据
+	latency    float64   // 平滑后的延迟毫秒
+	through    float64   // 平滑后的吞吐 KB/s
+	okCount    int64     // 累计成功次数
+	badCount   int64     // 累计失败次数
+	failStreak int       // 当前连续失败次数
+	cooldown   time.Time // 冷却截止时刻
+	updated    time.Time
+	lastErr    string
 }
 
 // ProbeFunc 抽象一次真实的网络探测，便于测试时替换为假实现。
@@ -68,11 +104,11 @@ type ProbeFunc func(ctx context.Context, m config.Mirror, target config.ProbeTar
 
 // Pool 是镜像源池，负责测速与择优。
 type Pool struct {
-	mu       sync.RWMutex
-	stats    map[string]*stat
-	results  map[string]Result
-	probe    ProbeFunc
-	client   *http.Client
+	mu         sync.RWMutex
+	stats      map[string]*stat
+	results    map[string]Result
+	probe      ProbeFunc
+	client     *http.Client
 	fastClient *http.Client
 
 	// 最近一次全量测速的完成时间。
@@ -185,6 +221,73 @@ func (p *Pool) Record(id string, latency time.Duration, bytes int64, err error) 
 	}
 	st.score = scoreOf(st.latency, st.through)
 	st.updated = time.Now()
+}
+
+// RecordFault 记录一次带故障分型的失败。
+//
+// 软故障只做温和扣分（score*=0.85），不递增 failStreak，避免把"客户端取消"
+// 或"内容形态不匹配"误判成源故障而错杀好源。硬故障沿用原 Record 语义。
+func (p *Pool) RecordFault(id string, kind FaultKind, err error) {
+	if !kind.hard() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		st := p.stats[id]
+		if st == nil {
+			st = &stat{id: id}
+			p.stats[id] = st
+		}
+		st.badCount++
+		st.score *= 0.85
+		if err != nil {
+			st.lastErr = err.Error()
+		}
+		st.updated = time.Now()
+		return
+	}
+	p.Record(id, 0, 0, err)
+}
+
+// RankedWithRejects 与 Ranked 的候选集一致，但额外返回每个被排除源的拒绝原因，
+// 便于 /api 诊断面板解释"为什么这个源没被用"。
+func (p *Pool) RankedWithRejects(mirrors []config.Mirror, category string) ([]config.Mirror, map[string]RejectCode) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	type entry struct {
+		m     config.Mirror
+		score float64
+	}
+	entries := make([]entry, 0, len(mirrors))
+	rejects := make(map[string]RejectCode)
+	for _, m := range mirrors {
+		if !m.Enabled {
+			rejects[m.Name] = RejectDisabled
+			continue
+		}
+		if !supports(m, category) {
+			rejects[m.Name] = RejectUnsupported
+			continue
+		}
+		if p.inCooldownLocked(m.ID) {
+			rejects[m.Name] = RejectCooldown
+			continue
+		}
+		st := p.stats[m.ID]
+		score := 45.0
+		if st != nil && st.score > 0 {
+			score = st.score
+		}
+		score *= m.Weight
+		entries = append(entries, entry{m: m, score: score})
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entries[i].score > entries[j].score
+	})
+	out := make([]config.Mirror, len(entries))
+	for i, e := range entries {
+		out[i] = e.m
+	}
+	return out, rejects
 }
 
 // ShouldEvict 判断某个源是否已连续失败到需要临时摘除。
@@ -665,7 +768,7 @@ func (p *Pool) Stats() map[string]Result {
 	for id, st := range p.stats {
 		cooling := time.Now().Before(st.cooldown)
 		r := Result{
-			MirrorID:       id,
+			MirrorID: id,
 			// 冷却期视为不可用：即便历史得分尚存，调度器此刻也不会选它。
 			OK:             st.score > 0 && !cooling,
 			LatencyMS:      int64(st.latency),

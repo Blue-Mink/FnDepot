@@ -125,7 +125,7 @@ build_one() {
 
     # 3. 交叉编译。
     echo "    GOOS=linux GOARCH=${goarch} go build ..."
-    GOOS=linux GOARCH=${goarch} CGO_ENABLED=0 go build -trimpath -ldflags "${LDFLAGS}" \
+    GOOS=linux GOARCH=${goarch} CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "${LDFLAGS}" \
         -o "${workdir}/app/ghpp" ./cmd/ghpp
 
     # 产物守卫：主程序缺失说明编译或路径出了问题，绝不能继续打包，

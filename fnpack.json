@@ -400,6 +400,24 @@
       "is_docker": false,
       "service_port": "37717",
       "releases": {
+        "1.3.25": {
+          "updated_at": "2027-01-02T00:20:24+08:00",
+          "changelog": "按应用加速（实验性，默认关闭）：仅为勾选的原生应用建立 UID 级透明代理，只劫持 GitHub 系域名，其余流量原样透传；CA 未信任时自动降级直连；应用启停自动维护规则、支持一键撤销；列表套用全站卡片样式（桌面两列 / 手机单列，默认展示 8 项可展开）；修复重复开启端口冲突、iptables 链检查与勾选状态回填。\n链接加速生成器：总览页粘贴 GitHub 链接自动生成 git clone / curl / wget / 浏览器命令，嵌入式地址免装 CA，blob 自动转 raw，一键复制。\nSNI 伪装敲门（可选，默认关闭）：IPv4 443 被黑洞或 SNI 阻断时，用国内可达域名作为 ClientHello SNI 敲门，证书仍按真实域名校验。\n连接与协议：可解释选路（失败原因码）、失败分型熔断、Range 限流返回标准 problem+json 与 Retry-After、支持可配置 deny-list。",
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.25/dog-dev_1.3.25_x86.fpk",
+              "sha256": "ca6e6f52ab55a00d86da151428f3e9c2ace3c7e740f79b9b271e8cc042680a02",
+              "size": 4853042,
+              "size_mb": 4.85
+            },
+            "arm": {
+              "download_url": "https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.25/dog-dev_1.3.25_arm.fpk",
+              "sha256": "4bbdb6a07a287ab2ac180c6438181f09434bafaa651a4ef871525781f23e3c12",
+              "size": 4464556,
+              "size_mb": 4.46
+            }
+          }
+        },
         "1.3.17": {
           "updated_at": "2026-12-13T21:55:00+08:00",
           "changelog": "无重大更新（版本迭代维护）。",
@@ -415,24 +433,6 @@
               "sha256": "24afc7364dfe92efed16d6892a763e3977eabdffee8f94406278b468cad83d1a",
               "size": 4426947,
               "size_mb": 4.43
-            }
-          }
-        },
-        "1.3.16": {
-          "updated_at": "2026-11-28T06:10:00+08:00",
-          "changelog": "KSpeeder 引擎版本改为清单驱动、运行时自动获取最新版：以后只需更新清单即可切换推荐引擎版本，无需重装 Dog-dev。\n下载带 sha256 与大小双重校验、30 分钟缓存；清单暂不可用时自动回退本地缓存与内置地址，不影响正常使用。",
-          "packages": {
-            "x86": {
-              "download_url": "https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.16/dog-dev_1.3.16_x86.fpk",
-              "sha256": "831545a9519f5020a26e5a2d688e96f74c487285f70a5d066173118bead7bdda",
-              "size": 4806532,
-              "size_mb": 4.81
-            },
-            "arm": {
-              "download_url": "https://github.com/Blue-Mink/dog-dev/releases/download/v1.3.16/dog-dev_1.3.16_arm.fpk",
-              "sha256": "5d19d43bf539be3dcef610ba49a1b5fd484d436b5dbff68a5ed9a1429c7840c5",
-              "size": 4423472,
-              "size_mb": 4.42
             }
           }
         }

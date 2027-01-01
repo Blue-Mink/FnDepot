@@ -29,6 +29,7 @@ import (
 
 	"github.com/ghpp/ghpp/internal/config"
 	"github.com/ghpp/ghpp/internal/mirror"
+	"github.com/ghpp/ghpp/internal/trace"
 )
 
 // Metrics 汇总代理服务的运行指标。
@@ -47,6 +48,8 @@ type Metrics struct {
 	SavedMS atomic.Int64
 	// Failovers 是触发换源的次数。
 	Failovers atomic.Int64
+	// Blocked 是命中 abort deny-list 被快速失败的请求数。
+	Blocked atomic.Int64
 
 	// 分类计数。
 	CategoryWeb    atomic.Int64
@@ -67,7 +70,11 @@ type Engine struct {
 	// 它把"等待响应头"限制在 directHeaderTimeout 内（不限制响应体流式传输），
 	// 以便在 SNI 被 QoS 限速的网络里快速识别"通但极慢"的直连并回退镜像。
 	directClient *http.Client
-	transport    *http.Transport
+	// sniClient / sniDirectClient 与 client/directClient 行为一致，
+	// 但在请求 context 带 withFakeSNI 时改写出站 SNI（证书仍按真实域名校验）。
+	sniClient       *http.Client
+	sniDirectClient *http.Client
+	transport       *http.Transport
 
 	// ca 用于 HTTPS 中间人解密。为 nil 时退化为纯 TCP 透传。
 	// 通过 caPtr 原子持有，支持运行期热替换（导入自定义证书后无需重启）。
@@ -92,6 +99,9 @@ type Engine struct {
 	dockerRedirectAllow *redirectAllowSet
 
 	metrics Metrics
+
+	// rec 记录结构化明细（请求/换源/流量），由 Options.Recorder 注入。
+	rec *trace.Recorder
 
 	// logf 用于输出结构化日志，由上层注入。
 	logf func(level, format string, args ...any)
@@ -118,6 +128,11 @@ type Engine struct {
 
 	server   *http.Server
 	listener net.Listener
+
+	// transparent listener for per-app acceleration (REDIRECT target).
+	transparentLn   net.Listener
+	transparentMu   sync.Mutex
+	transparentStop chan struct{}
 
 	mu      sync.RWMutex
 	running bool
@@ -222,6 +237,8 @@ type Options struct {
 	// 仅系统代理场景的 CONNECT 分流用到（见 mitmAllowed）；
 	// nil 视为信任（保持旧行为）。
 	CAInSystemTrust func() bool
+	// Recorder 记录请求/换源/流量三类结构化明细，nil 表示不记录。
+	Recorder *trace.Recorder
 }
 
 // NewEngine 创建反向代理引擎。
@@ -276,6 +293,12 @@ func NewEngine(opt Options) *Engine {
 	directTransport := transport.Clone()
 	directTransport.ResponseHeaderTimeout = directHeaderTimeout
 
+	// SNI 伪装传输：仅当请求 context 挂了 withFakeSNI 参数时改写 ClientHello SNI，
+	// 其余请求与默认 transport 行为一致。用于受管 GitHub 域名 opt-in 加速。
+	sniTransport := newFakeSNITransport(transport)
+	sniDirectTransport := newFakeSNITransport(transport)
+	sniDirectTransport.ResponseHeaderTimeout = directHeaderTimeout
+
 	// Docker Registry 专用传输：本地 KSpeeder 引擎证书是官方域名
 	// （linkease.net，非 127.0.0.1），需跳过主机名校验；
 	// 社区镜像证书本就有效，内容完整性由 daemon 的 digest 校验兜底。
@@ -285,11 +308,16 @@ func NewEngine(opt Options) *Engine {
 		InsecureSkipVerify: true,
 	}
 	eng := &Engine{
-		cfg:          opt.Config,
-		pool:         opt.Pool,
-		hosts:        config.HostSet(),
-		transport:    transport,
-		directClient: &http.Client{Transport: directTransport, CheckRedirect: noRedirect},
+		cfg:             opt.Config,
+		pool:            opt.Pool,
+		hosts:           config.HostSet(),
+		transport:       transport,
+		directClient:    &http.Client{Transport: directTransport, CheckRedirect: noRedirect},
+		sniDirectClient: &http.Client{Transport: sniDirectTransport, CheckRedirect: noRedirect},
+		sniClient: &http.Client{
+			Transport:     sniTransport,
+			CheckRedirect: noRedirect,
+		},
 		client: &http.Client{
 			Transport: transport,
 			// 不设置整体超时：大文件下载可能持续很久，改用分阶段超时控制。
@@ -303,6 +331,7 @@ func NewEngine(opt Options) *Engine {
 		dockerRedirectAllow: newRedirectAllowSet(),
 		dockerExtra:         opt.DockerExtraUpstream,
 		logf:                opt.Logf,
+		rec:                 opt.Recorder,
 		sem:                 make(chan struct{}, opt.MaxFlight),
 		directCB:            make(map[string]*directBreaker),
 		caSystemTrusted:     opt.CAInSystemTrust,
@@ -310,6 +339,48 @@ func NewEngine(opt Options) *Engine {
 	}
 	eng.caPtr.Store(opt.CA)
 	return eng
+}
+
+// fakeSNIFor 返回目标主机可用的 SNI 伪装配置。
+// 仅当 opt-in 开启、目标属于受管 GitHub 域名且未被 exclude 命中时返回非 nil。
+func (e *Engine) fakeSNIFor(cfg *config.Config, host string) *config.FakeSNIConfig {
+	if cfg == nil || !cfg.FakeSNI.Enabled {
+		return nil
+	}
+	host = strings.ToLower(stripPort(host))
+	managed := false
+	for h := range e.hosts {
+		if host == strings.ToLower(h) || strings.HasSuffix(host, "."+strings.ToLower(h)) {
+			managed = true
+			break
+		}
+	}
+	if !managed {
+		return nil
+	}
+	for _, ex := range cfg.FakeSNI.Exclude {
+		ex = strings.ToLower(strings.TrimSpace(ex))
+		if ex != "" && (host == ex || strings.HasSuffix(host, "."+ex)) {
+			return nil
+		}
+	}
+	fc := cfg.FakeSNI
+	return &fc
+}
+
+// clientFor 根据目标主机与配置选择普通客户端或 SNI 伪装客户端，并按需注入 SNI context。
+func (e *Engine) clientFor(ctx context.Context, cfg *config.Config, host string, direct bool) (*http.Client, context.Context) {
+	fc := e.fakeSNIFor(cfg, host)
+	if fc == nil {
+		if direct {
+			return e.directClient, ctx
+		}
+		return e.client, ctx
+	}
+	if direct {
+		return e.sniDirectClient, withFakeSNI(ctx, fc)
+	}
+	return e.sniClient, withFakeSNI(ctx, fc)
 }
 
 // CurrentCA 返回当前生效的根证书，可能为 nil。
@@ -558,6 +629,49 @@ func (e *Engine) resetDirectBreakers() {
 // Metrics 返回指标引用，供 API 层读取。
 func (e *Engine) Metrics() *Metrics { return &e.metrics }
 
+// traceEvent 追加一条结构化明细；Recorder 未注入时是空操作。
+func (e *Engine) traceEvent(ev trace.Event) {
+	if e.rec == nil {
+		return
+	}
+	e.rec.Add(ev)
+}
+
+// shortReason 把错误归类为固定短语，绝不返回原始错误文本（其中可能含 URL、路径、查询串或凭据）。
+// 旧实现在 "://" 处硬截断，"Get "https://x/y": timeout" 会变成 "Get "https" ——既难读又像泄露。
+func shortReason(err error) string {
+	if err == nil {
+		return ""
+	}
+	s := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(s, "deadline exceeded"), strings.Contains(s, "timeout"), strings.Contains(s, "timed out"):
+		return "请求超时"
+	case strings.Contains(s, "no such host"), strings.Contains(s, "lookup "), strings.Contains(s, "dns"):
+		return "域名解析失败"
+	case strings.Contains(s, "connection refused"), strings.Contains(s, "connect: refused"):
+		return "连接被拒"
+	case strings.Contains(s, "connection reset"), strings.Contains(s, "reset by peer"), strings.Contains(s, "broken pipe"):
+		return "连接中断"
+	case strings.Contains(s, "x509"), strings.Contains(s, "certificate"), strings.Contains(s, "tls handshake"), strings.Contains(s, "tls:"):
+		return "证书或握手失败"
+	case strings.Contains(s, "too many redirects"):
+		return "重定向过多"
+	case strings.Contains(s, "context canceled"), strings.Contains(s, "context cancelled"):
+		return "已取消"
+	case strings.Contains(s, "unexpected eof"), strings.Contains(s, "eof"):
+		return "响应中断"
+	}
+	// HTTP 状态码：只取码，不带 URL。
+	if i := strings.Index(s, "status code "); i >= 0 {
+		tail := s[i+len("status code "):]
+		if len(tail) >= 3 && tail[0] >= '4' && tail[0] <= '5' {
+			return "HTTP " + tail[:3]
+		}
+	}
+	return "连接失败"
+}
+
 // Start 在指定地址启动代理监听。
 func (e *Engine) Start(addr string) error {
 	e.mu.Lock()
@@ -680,11 +794,68 @@ func (e *Engine) Addr() string {
 	return e.listener.Addr().String()
 }
 
+// requestHost 尽力从请求中解析出目标主机名，覆盖三种入口形态：
+// 显式代理（绝对 URL）、嵌入式路径（/https://host/...）、普通 Host 头。
+func requestHost(r *http.Request) string {
+	if r.URL != nil && r.URL.Host != "" {
+		return r.URL.Host
+	}
+	if h, _, ok := extractEmbeddedURL(r.URL.Path); ok {
+		return h
+	}
+	return r.Host
+}
+
+// abortMatch 判断 host 是否命中快速失败清单。支持精确匹配与 "*.suffix" 通配。
+func abortMatch(host string, patterns []string) bool {
+	if len(patterns) == 0 || host == "" {
+		return false
+	}
+	h := strings.ToLower(host)
+	if i := strings.IndexByte(h, ':'); i >= 0 {
+		h = h[:i]
+	}
+	for _, pat := range patterns {
+		pat = strings.ToLower(strings.TrimSpace(pat))
+		if pat == "" {
+			continue
+		}
+		if strings.HasPrefix(pat, "*.") {
+			suffix := pat[1:]
+			if strings.HasSuffix(h, suffix) {
+				return true
+			}
+		} else if h == pat {
+			return true
+		}
+	}
+	return false
+}
+
+// writeProblemJSON 输出 RFC 7807 problem+json 快速失败响应。
+func writeProblemJSON(w http.ResponseWriter, title, detail string, status int) {
+	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	body := []byte(`{"type":"about:blank","title":"` + title + `","status":` +
+		strconv.Itoa(status) + `,"detail":"` + detail + `"}`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
 // ServeHTTP 实现 http.Handler，是全部请求的入口。
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e.metrics.TotalRequests.Add(1)
 
 	cfg := e.cfg()
+
+	// abort 快速失败：命中 deny-list 的主机不尝试任何镜像/直连，立即返回
+	// problem+json，省带宽省时间（借鉴 dev-sidecar 的 abort 动作）。
+	if abortMatch(requestHost(r), cfg.Proxy.AbortHosts) {
+		e.metrics.Blocked.Add(1)
+		writeProblemJSON(w, "request aborted by policy", "host is on the abort deny-list", http.StatusForbidden)
+		return
+	}
 
 	// Docker Registry 加速：registry-mirrors 指向本机时，/v2/ 请求在此处理。
 	if e.isDockerRequest(r) {
@@ -883,11 +1054,23 @@ func stripPort(h string) string {
 
 // serveAccelerated 执行带加速通道的转发。
 func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *config.Config, t *target) {
+	serveStart := time.Now()
 	e.bumpCategory(t.category)
+	logged := false
+	defer func() {
+		if !logged {
+			e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+				Channel: "pass", MS: time.Since(serveStart).Milliseconds()})
+		}
+	}()
+	mark := func() { logged = true }
 
 	mirrors := cfg.EnabledMirrors()
 	if len(mirrors) == 0 {
 		e.forwardDirect(w, r, cfg)
+		mark()
+		e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+			Channel: "direct", MS: time.Since(serveStart).Milliseconds()})
 		return
 	}
 
@@ -913,6 +1096,9 @@ func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *c
 			if done, healthy, err := e.tryDirect(w, r, cfg, t); done {
 				// 慢成功也会被记为不健康，立即熔断保护后续请求。
 				e.recordDirect(t.host, healthy)
+				mark()
+				e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+					Channel: "direct", MS: time.Since(serveStart).Milliseconds()})
 				return
 			} else {
 				e.recordDirect(t.host, false)
@@ -942,6 +1128,7 @@ func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *c
 	// 最多尝试 3 个源，逐个降级。
 	const maxAttempts = 3
 	var lastErr error
+	var prevSource string
 	var allSkipped bool
 	// lastHeld 保存"上游已返回但未提交给客户端"的可重试 4xx 响应：
 	// 若后续源全部同样失败，透传最后一次的业务响应（保留 403/400 语义），
@@ -956,6 +1143,9 @@ func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *c
 			if attempt == 0 {
 				e.logf("warn", "全部加速源处于冷却状态，本次直连 %s", t.host)
 				e.forwardDirect(w, r, cfg)
+				mark()
+				e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+					Channel: "direct", Reason: "全部源冷却", MS: time.Since(serveStart).Milliseconds()})
 				return
 			}
 			break
@@ -979,11 +1169,18 @@ func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *c
 		// 而不是等第二次也失败才补记。
 		if attempt > 0 {
 			e.metrics.Failovers.Add(1)
+			e.traceEvent(trace.Event{Kind: trace.KindFailover, Host: t.host, Category: t.category,
+				From: prevSource, To: m.Name, Reason: shortReason(lastErr),
+				MS: time.Since(serveStart).Milliseconds()})
 		}
 
 		if done {
+			mark()
+			e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+				Channel: "mirror", Source: m.Name, MS: time.Since(serveStart).Milliseconds()})
 			return
 		}
+		prevSource = m.Name
 		if held != nil {
 			if lastHeld != nil {
 				lastHeld.Body.Close()
@@ -1010,7 +1207,11 @@ func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *c
 			e.forwardDirect(w, r, cfg)
 			return
 		}
-		e.commitHeld(w, t, lastHeld)
+		e.commitHeld(w, r, t, lastHeld)
+		mark()
+		e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+			Channel: "mirror", Reason: "业务错误透传", Status: lastHeld.StatusCode,
+			MS: time.Since(serveStart).Milliseconds()})
 		return
 	}
 	// 所有源都是"不适用而跳过"（目标在该源形态覆盖之外）：
@@ -1018,10 +1219,17 @@ func (e *Engine) serveAccelerated(w http.ResponseWriter, r *http.Request, cfg *c
 	if lastErr == nil && allSkipped {
 		e.logf("warn", "没有能处理 %s 的加速源，回退直连", t.host)
 		e.forwardDirect(w, r, cfg)
+		mark()
+		e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+			Channel: "direct", Reason: "源形态不匹配", MS: time.Since(serveStart).Milliseconds()})
 		return
 	}
 
 	e.metrics.Failed.Add(1)
+	mark()
+	e.traceEvent(trace.Event{Kind: trace.KindRequest, Host: t.host, Category: t.category,
+		Channel: "fail", Reason: shortReason(lastErr), Status: http.StatusBadGateway,
+		MS: time.Since(serveStart).Milliseconds()})
 	if lastErr == nil {
 		lastErr = errors.New("没有可用的加速源")
 	}
@@ -1036,8 +1244,29 @@ const maxBufferedBody = 32 << 20
 //
 // 用于全部源都返回同类 4xx 的终态：此时业务错误是最终答案，原样透传
 // （状态码与响应体），不计入 Failed（加速链路本身工作正常）。
-func (e *Engine) commitHeld(w http.ResponseWriter, t *target, resp *http.Response) {
+func (e *Engine) commitHeld(w http.ResponseWriter, r *http.Request, t *target, resp *http.Response) {
 	defer resp.Body.Close()
+
+	// Range 请求被限流/拒绝时（429/400），绝不能把上游的 HTML 错误页原样透传：
+	// aria2 等下载器会把错误页当成一个分片写进目标文件，产出静默损坏的制品。
+	// 改返 RFC 7807 problem+json（application/problem+json），下载器能识别为非分片
+	// 并安全报错；同时给出 Retry-After 便于其退避重试。
+	if r.Header.Get("Range") != "" && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusBadRequest) {
+		copyResponseHeaders(w.Header(), resp, t.host)
+		w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
+		if w.Header().Get("Retry-After") == "" {
+			w.Header().Set("Retry-After", "30")
+		}
+		body := []byte(`{"type":"https://httpstatuses.com/429","title":"mirror rate limited","status":` +
+			strconv.Itoa(resp.StatusCode) + `,"detail":"upstream mirror rate-limited a Range request; retry later","instance":"` +
+			t.host + `"}`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(resp.StatusCode)
+		n, _ := w.Write(body)
+		e.metrics.BytesOut.Add(int64(n))
+		return
+	}
+
 	copyResponseHeaders(w.Header(), resp, t.host)
 	w.WriteHeader(resp.StatusCode)
 	counter := &countingWriter{w: w}
@@ -1059,7 +1288,8 @@ func (e *Engine) tryDirect(w http.ResponseWriter, r *http.Request, cfg *config.C
 	// 这里直接跟随客户端连接生命周期，避免固定读超时在大文件流式传输中途切断连接。
 	ctx := r.Context()
 
-	req, err := http.NewRequestWithContext(ctx, r.Method, "https://"+t.host+t.path, r.Body)
+	client, reqCtx := e.clientFor(ctx, cfg, t.host, true)
+	req, err := http.NewRequestWithContext(reqCtx, r.Method, "https://"+t.host+t.path, r.Body)
 	if err != nil {
 		return false, false, err
 	}
@@ -1070,7 +1300,7 @@ func (e *Engine) tryDirect(w http.ResponseWriter, r *http.Request, cfg *config.C
 	start := time.Now()
 	// 使用直连专用 client：响应头超过 directHeaderTimeout 未到达即快速失败，
 	// 由上层 recordDirect 计入熔断并回退镜像；响应体流式传输不受该超时影响。
-	resp, err := e.directClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		// 连接层失败（含响应头超时），允许换通道重试。
 		return false, false, err
@@ -1120,6 +1350,8 @@ func (e *Engine) tryDirect(w http.ResponseWriter, r *http.Request, cfg *config.C
 	n, copyErr := io.Copy(w, io.MultiReader(bytes.NewReader(probe), resp.Body))
 	e.metrics.BytesOut.Add(n)
 	e.metrics.Accelerated.Add(1)
+	e.traceEvent(trace.Event{Kind: trace.KindTransfer, Host: t.host, Category: t.category,
+		Channel: "direct", Bytes: n, MS: time.Since(start).Milliseconds()})
 
 	latency := time.Since(start)
 	if copyErr == nil || isClientGone(copyErr) {
@@ -1183,7 +1415,7 @@ func (e *Engine) tryMirror(w http.ResponseWriter, r *http.Request, cfg *config.C
 	resp, err := e.client.Do(outReq)
 	latency := time.Since(start)
 	if err != nil {
-		e.pool.Record(m.ID, latency, 0, err)
+		e.pool.RecordFault(m.ID, classifyFault(err), err)
 		return false, nil, err
 	}
 	// held 响应由调用方接管，本 defer 不得关闭。
@@ -1257,10 +1489,16 @@ func (e *Engine) tryMirror(w http.ResponseWriter, r *http.Request, cfg *config.C
 		flagsOK = true
 	}
 
-	e.pool.Record(m.ID, latency, n, errFromOK(flagsOK, copyErr))
+	if recErr := errFromOK(flagsOK, copyErr); recErr != nil {
+		e.pool.RecordFault(m.ID, classifyFault(recErr), recErr)
+	} else {
+		e.pool.Record(m.ID, latency, n, nil)
+	}
 
 	e.metrics.BytesOut.Add(n)
 	e.metrics.Accelerated.Add(1)
+	e.traceEvent(trace.Event{Kind: trace.KindTransfer, Host: t.host, Category: t.category,
+		Channel: "mirror", Source: m.Name, Bytes: n, MS: latency.Milliseconds()})
 	// 估算节省耗时：假设直连首包需要 1.2 秒，加速后为实测延迟。
 	saved := 1200 - latency.Milliseconds()
 	if saved > 0 {
@@ -1320,7 +1558,8 @@ func (e *Engine) forwardDirect(w http.ResponseWriter, r *http.Request, cfg *conf
 		scheme = "http"
 	}
 
-	req, err := http.NewRequestWithContext(ctx, r.Method, scheme+"://"+dialHost+path, r.Body)
+	client, reqCtx := e.clientFor(ctx, cfg, host, false)
+	req, err := http.NewRequestWithContext(reqCtx, r.Method, scheme+"://"+dialHost+path, r.Body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1329,7 +1568,7 @@ func (e *Engine) forwardDirect(w http.ResponseWriter, r *http.Request, cfg *conf
 	req.ContentLength = r.ContentLength
 	req.Host = dialHost
 
-	resp, err := e.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		e.metrics.Failed.Add(1)
 		http.Error(w, "直连失败: "+err.Error(), http.StatusBadGateway)
@@ -1609,6 +1848,32 @@ func isClientGone(err error) bool {
 	return strings.Contains(s, "broken pipe") ||
 		strings.Contains(s, "connection reset by peer") ||
 		strings.Contains(s, "client disconnected")
+}
+
+// classifyFault 把一个镜像请求的错误归类为 FaultKind，供 Pool.RecordFault 区分
+// 硬故障（计入熔断）与软故障（只扣分）。分类基于错误链文本与 net.Error 接口，
+// 不依赖具体版本的 net 内部类型，兼容 Go 1.20+。
+func classifyFault(err error) mirror.FaultKind {
+	if err == nil {
+		return mirror.FaultUnknown
+	}
+	lower := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(lower, "client abort"), strings.Contains(lower, "client closed"),
+		strings.Contains(lower, "context canceled"), strings.Contains(lower, "canceled"):
+		return mirror.FaultClientAbort
+	case strings.Contains(lower, "certificate"), strings.Contains(lower, "x509"),
+		strings.Contains(lower, "tls"), strings.Contains(lower, "handshake"):
+		return mirror.FaultTLSVerify
+	case strings.Contains(lower, "timeout"), strings.Contains(lower, "deadline"),
+		strings.Contains(lower, "i/o timeout"):
+		return mirror.FaultTimeoutTTF
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return mirror.FaultTimeoutTTF
+	}
+	return mirror.FaultConnect
 }
 
 // errFromOK 把成功标志转换为 error，便于统一记录。

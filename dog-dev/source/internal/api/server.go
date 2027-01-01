@@ -63,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/hosts", s.guard(s.handleHosts))
 	mux.HandleFunc("/api/dns", s.guard(s.handleDNS))
 	mux.HandleFunc("/api/logs", s.guard(s.handleLogs))
+	mux.HandleFunc("/api/trace", s.guard(s.handleTrace))
 	mux.HandleFunc("/api/logs/stream", s.guard(s.handleLogStream))
 	mux.HandleFunc("/api/password", s.guard(s.handlePassword))
 	mux.HandleFunc("/api/service", s.guard(s.handleService))
@@ -81,7 +82,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/monitor", s.guard(s.handleMonitor))
 	mux.HandleFunc("/api/network", s.guard(s.handleNetwork))
 	mux.HandleFunc("/api/sysproxy", s.guard(s.handleSysProxy))
+	mux.HandleFunc("/api/appaccel", s.guard(s.handleAppAccel))
 	mux.HandleFunc("/api/about", s.guard(s.handleAbout))
+
+	// 未匹配的 /api/ 路径返回 JSON 404，避免落到前端兜底返回 200 + index.html。
+	mux.HandleFunc("/api/", s.handleAPINotFound)
 
 	// ---- 静态资源：未匹配的路径交给前端 ----
 	mux.Handle("/", s.assets)
@@ -205,6 +210,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleAPINotFound 为未注册的 /api/ 路径返回 JSON 404。
+func (s *Server) handleAPINotFound(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, "接口不存在：%s %s", r.Method, r.URL.Path)
+}
+
 // handleConfig 读取或更新完整配置。
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -238,6 +248,12 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			c.Hosts.RefreshMinutes = incoming.Hosts.RefreshMinutes
 			c.Hosts.CandidateLimit = incoming.Hosts.CandidateLimit
 			c.Hosts.ProbeTimeoutMS = incoming.Hosts.ProbeTimeoutMS
+			// SNI 伪装（opt-in）：仅热更新内存/落盘，下一次受管域名出站请求即生效。
+			// SNI 为空表示显式不发送 SNI；Exclude 为主机名后缀列表。
+			c.FakeSNI.Enabled = incoming.FakeSNI.Enabled
+			c.FakeSNI.SNI = incoming.FakeSNI.SNI
+			c.FakeSNI.VerifyHost = incoming.FakeSNI.VerifyHost
+			c.FakeSNI.Exclude = incoming.FakeSNI.Exclude
 			// watchdog 字段单独走 /api/watchdog 切换（需同步标记文件），
 			// 这里不接收，避免热更新配置时把标记文件搞成与 YAML 不一致。
 			return nil
@@ -306,12 +322,15 @@ func (s *Server) handleMirrors(w http.ResponseWriter, r *http.Request) {
 			config.Mirror
 			// Rank 是自动优先监测下的当前优先级（1 = 最优，优先被使用）；
 			// 0 表示已停用。排序规则：健康按分降序 → 未测 → 失效沉底 → 停用殿后。
-			Rank int           `json:"rank"`
-			Stat mirror.Result `json:"stat,omitempty"`
+			Rank       int               `json:"rank"`
+			Stat       mirror.Result     `json:"stat,omitempty"`
+			RejectCode mirror.RejectCode `json:"reject_code,omitempty"`
 		}
+		// 用 RankedWithRejects 拿到每个源的拒绝原因，解释"为何这个源没被用"。
+		_, rejects := s.app.Pool().RankedWithRejects(cfg.Mirrors, "raw")
 		items := make([]item, 0, len(cfg.Mirrors))
 		for _, m := range cfg.Mirrors {
-			it := item{Mirror: m}
+			it := item{Mirror: m, RejectCode: rejects[m.Name]}
 			if st, ok := stats[m.ID]; ok {
 				it.Stat = st
 			}

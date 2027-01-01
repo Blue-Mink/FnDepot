@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ghpp/ghpp/internal/appaccel"
 	"github.com/ghpp/ghpp/internal/config"
 	"github.com/ghpp/ghpp/internal/decide"
 	"github.com/ghpp/ghpp/internal/dnsopt"
@@ -23,6 +24,7 @@ import (
 	"github.com/ghpp/ghpp/internal/mirror"
 	"github.com/ghpp/ghpp/internal/netutil"
 	"github.com/ghpp/ghpp/internal/proxy"
+	"github.com/ghpp/ghpp/internal/trace"
 )
 
 // App 是应用的总控制器。
@@ -35,6 +37,8 @@ import (
 type App struct {
 	cfg *config.Config
 	log *logbus.Bus
+	// tracer 记录请求/换源/流量三类结构化明细（内存环+JSONL 落盘）。
+	tracer *trace.Recorder
 
 	pool     *mirror.Pool
 	engine   *proxy.Engine
@@ -43,6 +47,8 @@ type App struct {
 	decider  *decide.Decider
 	// kspeeder 探测本机 kspeeder 依赖应用（1.2.0 起不再捆绑引擎）。
 	kspeeder *km.Manager
+	// appaccel 管理「按应用加速」的透明代理规则（默认关闭，不建链）。
+	appaccel *appaccel.Manager
 
 	// ca 是 HTTPS 中间人所需的根证书，初始化失败时为 nil。
 	ca    *proxy.CA
@@ -66,6 +72,14 @@ type App struct {
 
 	// 最近一次 hosts 刷新时间。
 	lastHostsSync time.Time
+	// 最近一次「托管 IP 健康复检」时间。
+	lastHostsHealth time.Time
+	// 托管区按域名的连续复检失败次数（hosts_health.go）。
+	hostsFail map[string]int
+	// hostsHealing 表示复检正在后台执行，避免叠加。
+	hostsHealing bool
+	// httpCheck 是托管 IP 校验函数，默认走 dnsopt 真实校验，测试可替换。
+	httpCheck func(ctx context.Context, host, ip, path string, timeout time.Duration) bool
 	// 最近一次自动决策时间。
 	lastDecide time.Time
 
@@ -93,23 +107,34 @@ func New(cfg *config.Config, log *logbus.Bus) *App {
 		log.Logf("warn", "根证书初始化失败，HTTPS 中间人加速不可用: %v", caErr)
 	}
 
+	// 结构化明细记录器：落盘到 DataDir/trace.jsonl（1MB 轮转，留 3 份），
+	// 内存保留最近 2000 条供 API 查询。创建失败不阻断启动。
+	tracePath := filepath.Join(cfg.DataDir, "trace.jsonl")
+	tracer := trace.New(tracePath, 2000, 1<<20, 3)
+
 	// kspeeder 依赖应用探测器：检测独立安装的 kspeeder 应用是否
 	// 安装/运行，其 registry 端口活着时作为 Docker 上游第一优先。
 	a := &App{
-		cfg:      cfg,
-		log:      log,
-		pool:     pool,
-		ca:       ca,
-		caErr:    caErr,
-		kspeeder: km.New(cfg.KSpeeder.RegistryURL, cfg.KSpeeder.AdminURL, cfg.KSpeeder.ManifestPath, cfg.KSpeeder.PortConf, log.Logf),
+		cfg:       cfg,
+		log:       log,
+		tracer:    tracer,
+		hostsFail: make(map[string]int, 8),
+		pool:      pool,
+		ca:        ca,
+		caErr:     caErr,
+		kspeeder:  km.New(cfg.KSpeeder.RegistryURL, cfg.KSpeeder.AdminURL, cfg.KSpeeder.ManifestPath, cfg.KSpeeder.PortConf, log.Logf),
 	}
+
+	// 按应用加速管理器：默认关闭，构造时不碰 iptables、不建链。
+	a.appaccel = appaccel.NewManager(cfg.AppAccel.TransparentPort, cfg.AppAccel.CAFallback, log.Logf)
 
 	// 日志总线同时作为各模块的日志出口。
 	a.engine = proxy.NewEngine(proxy.Options{
-		Config: func() *config.Config { return a.CurrentConfig() },
-		Pool:   pool,
-		Logf:   log.Logf,
-		CA:     ca,
+		Config:   func() *config.Config { return a.CurrentConfig() },
+		Pool:     pool,
+		Logf:     log.Logf,
+		Recorder: tracer,
+		CA:       ca,
 		// kspeeder 应用运行时，其 registry 作为 Docker 上游的第一优先。
 		DockerExtraUpstream: a.KSpeederURL,
 		// CONNECT 分流用：系统代理场景下 CA 未入系统信任时降级纯隧道。
@@ -135,6 +160,9 @@ func New(cfg *config.Config, log *logbus.Bus) *App {
 
 	return a
 }
+
+// AppAccel 返回按应用加速管理器。
+func (a *App) AppAccel() *appaccel.Manager { return a.appaccel }
 
 // CA 返回根证书，可能为 nil（初始化失败时）。
 func (a *App) CA() *proxy.CA { return a.ca }
@@ -240,6 +268,9 @@ func (a *App) CurrentConfig() *config.Config {
 
 // Config 返回底层配置对象，供 API 层执行写操作。
 func (a *App) Config() *config.Config { return a.cfg }
+
+// Tracer 返回结构化明细记录器。
+func (a *App) Tracer() *trace.Recorder { return a.tracer }
 
 // Log 返回日志总线。
 func (a *App) Log() *logbus.Bus { return a.log }
@@ -373,6 +404,22 @@ func (a *App) Start() error {
 		return err
 	}
 
+	// 按应用加速透明监听：仅在显式开启且已勾选应用时启动（默认关闭）。
+	// 监听本身无副作用；只有 iptables 把流量 REDIRECT 到这里时才会处理连接。
+	if cfg.AppAccel.Enabled && len(cfg.AppAccel.SelectedApps) > 0 {
+		addr := "127.0.0.1:" + cfg.AppAccel.TransparentPort
+		if err := a.engine.StartTransparent(addr); err != nil {
+			a.log.Logf("warn", "启动按应用加速透明监听失败（不影响常规功能）: %v", err)
+		}
+	}
+
+	// 按应用加速：仅在配置显式开启且已勾选应用时恢复规则（默认关闭）。
+	if cfg.AppAccel.Enabled && len(cfg.AppAccel.SelectedApps) > 0 && a.appaccel != nil {
+		if _, err := a.appaccel.Enable(cfg.AppAccel.SelectedApps); err != nil {
+			a.log.Logf("warn", "恢复按应用加速规则失败（不影响其它功能）: %v", err)
+		}
+	}
+
 	// 1.2.0 起不再自托管引擎：清理 1.1.x 内置引擎的残留进程与数据目录。
 	a.migrateLegacyKSpeeder(cfg)
 
@@ -445,6 +492,17 @@ func (a *App) Stop(ctx context.Context) error {
 	case <-ctx.Done():
 	}
 
+	// 按应用加速：先关透明监听，再彻底移除 DOGDEV_APPS 链，
+	// 绝不留下会劫持流量的规则或无人接管的 REDIRECT 端口。
+	if a.engine != nil {
+		a.engine.StopTransparent()
+	}
+	if a.appaccel != nil {
+		if err := a.appaccel.Purge(); err != nil {
+			a.log.Logf("warn", "停止时清理按应用加速规则失败: %v", err)
+		}
+	}
+
 	// 停止时清理 hosts 托管区，避免留下失效的解析记录。
 	if a.CurrentConfig().Hosts.Enabled {
 		if err := a.hostsMgr.Clear(); err != nil {
@@ -460,6 +518,9 @@ func (a *App) Stop(ctx context.Context) error {
 
 	// 停代理（1.2.0 起本应用不再有自托管引擎需要停止）。
 	err := a.engine.Stop(ctx)
+	if a.tracer != nil {
+		_ = a.tracer.Close()
+	}
 	a.log.Logf("info", "Dog-dev 已停止")
 	return err
 }
@@ -505,6 +566,7 @@ func (a *App) loop(ctx context.Context) {
 			}
 			a.tickMonitor(ctx)
 			a.tickFullRefresh(ctx)
+			a.tickHostsHealth(ctx)
 		}
 	}
 }
@@ -627,6 +689,21 @@ func (a *App) RefreshAll(ctx context.Context) {
 		a.effectiveWhy = verdict.Reason
 		a.lastDecide = time.Now()
 		a.mu.Unlock()
+		// 决策判定「两条加速通路都不可用」时，把上一轮写进 hosts 的记录清掉：
+		// 否则那几条死 IP 会一直生效，把整机 github.com 打进黑洞
+		// （旧代码只在进程停止或用户手动清理时才 Clear）。
+		// 仅在「加速通路全灭」时清，不因为「直连更快」就清——后者保留托管
+		// 条目是无害的，贸然清掉反而让本来能用的域名失去优选。
+		proxySample, hasProxy := verdict.Samples[decide.PathProxy]
+		hostsSample, hasHosts := verdict.Samples[decide.PathHosts]
+		pathsAllDead := (!hasProxy || !proxySample.OK) && (!hasHosts || !hostsSample.OK)
+		if pathsAllDead && cfg.Hosts.Enabled {
+			if err := a.hostsMgr.Clear(); err != nil {
+				a.log.Logf("warn", "加速通路全灭，清理 hosts 失败: %v", err)
+			} else {
+				a.log.Logf("info", "加速通路全灭，已清理 hosts 托管区（回退系统 DNS）")
+			}
+		}
 	} else {
 		a.mu.Lock()
 		a.effectiveMode = cfg.Mode
@@ -740,13 +817,42 @@ func (a *App) SyncHosts(ctx context.Context) {
 	timeout := time.Duration(cfg.Hosts.ProbeTimeoutMS) * time.Millisecond
 	best := a.optimize.OptimizeAll(ctx, cfg.Hosts.CandidateLimit, timeout)
 
+	paths := make(map[string]string, 5)
+	for _, t := range config.DomainProbeTargets() {
+		paths[t.Host] = t.Path
+	}
+
 	entries := make([]hostsfile.Entry, 0, len(best))
 	for host, candidates := range best {
-		if len(candidates) == 0 || !candidates[0].OK {
+		if len(candidates) == 0 {
 			a.log.Logf("debug", "域名 %s 无可用候选 IP", host)
 			continue
 		}
-		top := candidates[0]
+		// 写盘前对前两个候选做 HTTP 校验：TCP/TLS 握手通过但 HTTP 挂的
+		// 节点不能写进 hosts（2026-10-31 实测：国内入口握手 236ms 通过，
+		// 随后 HTTP 全部超时，写下去等于整机黑洞）。
+		var top dnsopt.Candidate
+		ok := false
+		for i := 0; i < len(candidates) && i < 3; i++ {
+			c := candidates[i]
+			if !c.OK {
+				continue
+			}
+			// 抖动节点常见「一次失败、下一次就通」，每个候选给两次机会。
+			passed := a.optimize.HTTPCheck(ctx, host, c.IP, paths[host], 8*time.Second)
+			if !passed {
+				passed = a.optimize.HTTPCheck(ctx, host, c.IP, paths[host], 8*time.Second)
+			}
+			if passed {
+				top, ok = c, true
+				break
+			}
+			a.log.Logf("debug", "域名 %s 候选 %s 握手可用但 HTTP 校验失败，改试下一个", host, c.IP)
+		}
+		if !ok {
+			a.log.Logf("warn", "域名 %s 无通过 HTTP 校验的候选，跳过写入", host)
+			continue
+		}
 		entries = append(entries, hostsfile.Entry{
 			IP:   top.IP,
 			Host: host,
@@ -755,7 +861,13 @@ func (a *App) SyncHosts(ctx context.Context) {
 	}
 
 	if len(entries) == 0 {
-		a.log.Logf("warn", "DNS 优选未获得可用结果，hosts 保持不变")
+		// 旧行为是「hosts 保持不变」——等于把上一个死 IP 继续钉在系统里，
+		// 直到进程停止才清理。全部候选不可用时应当回退系统 DNS。
+		if err := a.hostsMgr.Clear(); err != nil {
+			a.log.Logf("warn", "DNS 优选无可用结果，清理 hosts 失败: %v", err)
+		} else {
+			a.log.Logf("warn", "DNS 优选无可用结果，已清理 hosts 托管区（回退系统 DNS）")
+		}
 		return
 	}
 
@@ -1039,6 +1151,74 @@ func (a *App) SetSystemProxy(enabled, installCA bool) (*SysProxyResult, error) {
 			"（可用但不加速）；可在控制台点「安装本地 CA 到系统信任」启用全速加速。"
 	}
 	return res, nil
+}
+
+// SetAppAccel 更新「按应用加速」配置并应用规则。
+// 关闭或没有勾选应用时，先撤掉所有规则再持久化，保证关掉即刻生效且不留劫持。
+func (a *App) SetAppAccel(enabled bool, selected []string, caFallback *bool) (appaccel.Status, error) {
+	if a.appaccel == nil {
+		return appaccel.Status{}, fmt.Errorf("按应用加速管理器未初始化")
+	}
+	// 去重并剔除空串
+	clean := make([]string, 0, len(selected))
+	seen := map[string]bool{}
+	for _, s := range selected {
+		s = strings.TrimSpace(s)
+		if s != "" && !seen[s] {
+			seen[s] = true
+			clean = append(clean, s)
+		}
+	}
+	if caFallback != nil {
+		a.appaccel.SetCAFallback(*caFallback)
+	}
+	if !enabled || len(clean) == 0 {
+		// 先撤规则，再关监听，再持久化：即使持久化失败，也不会留下运行中的劫持。
+		if a.engine != nil {
+			a.engine.StopTransparent()
+		}
+		if err := a.appaccel.Disable(); err != nil {
+			return a.appaccel.Status(), err
+		}
+		if err := a.cfg.Update(func(c *config.Config) error {
+			c.AppAccel.Enabled = false
+			c.AppAccel.SelectedApps = clean
+			return nil
+		}); err != nil {
+			return a.appaccel.Status(), err
+		}
+		return a.appaccel.Status(), nil
+	}
+	// 必须先起监听再建规则，否则 REDIRECT 会指向无人接管的端口导致应用断网。
+	if a.engine != nil {
+		addr := "127.0.0.1:" + a.CurrentConfig().AppAccel.TransparentPort
+		if err := a.engine.StartTransparent(addr); err != nil {
+			return a.appaccel.Status(), err
+		}
+	}
+	st, err := a.appaccel.Enable(clean)
+	if err != nil {
+		if a.engine != nil {
+			a.engine.StopTransparent()
+		}
+		return st, err
+	}
+	if err := a.cfg.Update(func(c *config.Config) error {
+		c.AppAccel.Enabled = true
+		c.AppAccel.SelectedApps = clean
+		if caFallback != nil {
+			c.AppAccel.CAFallback = *caFallback
+		}
+		return nil
+	}); err != nil {
+		// 持久化失败也要撤规则、关监听，避免"运行中但重启后丢失"的不一致。
+		_ = a.appaccel.Disable()
+		if a.engine != nil {
+			a.engine.StopTransparent()
+		}
+		return a.appaccel.Status(), err
+	}
+	return st, nil
 }
 
 // systemProxyFilePath 是系统级 HTTP 代理环境变量注入文件的固定路径。
